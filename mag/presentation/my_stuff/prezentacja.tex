@@ -1,0 +1,507 @@
+% Kompilacja: cd my_stuff && make  (wymaga TEXINPUTS=../beamer-AGH-master)
+% Na Overleaf: wgraj beamerthemeAGH.sty + beamercolorthemeAGH.sty; opcjonalnie [english,polish]{babel}
+\documentclass[aspectratio=169]{beamer}
+\usepackage[english]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, calc, fit}
+
+\mode<beamer>{
+  \hypersetup{pdfpagemode=FullScreen, colorlinks, linkcolor=, urlcolor=HTML2A1B81}
+  \usetheme{AGH}
+}
+
+\title[Praca magisterska — ML w 5G/6G]{%
+  Zastosowanie algorytmów uczenia maszynowego\\[0.15em]
+  do optymalizacji warstwy fizycznej i adaptacji łącza w sieciach 5G/6G}
+\subtitle{Plan pracy magisterskiej}
+\author[W. Maćkowiak]{Wojciech Maćkowiak}
+\institute[AGH]{Wydział EAIB, AGH w Krakowie}
+\date{}
+
+\tikzset{
+  block/.style={draw, rounded corners=2pt, minimum height=0.55cm, minimum width=1.1cm, align=center, font=\scriptsize, fill=white},
+  nnblock/.style={block, fill=red!12, draw=red!70!black, thick},
+  layer/.style={font=\footnotesize\bfseries},
+}
+
+\newcommand{\LOneClassicChain}[1][0.82]{%
+  \begin{tikzpicture}[scale=#1, every node/.style={transform shape}, node distance=0.16cm and 0.14cm, block/.style={draw, rounded corners, font=\scriptsize, minimum height=0.5cm, inner sep=2pt}]
+    \node[block] (fft) {FFT};
+    \node[block, right=of fft] (ls) {Est. LS};
+    \node[block, right=of ls] (int) {Interp.};
+    \node[block, right=of int] (eq) {LMMSE};
+    \node[block, right=of eq] (dem) {Demap};
+    \node[block, right=of dem] (ldpc) {LDPC};
+    \foreach \a/\b in {fft/ls, ls/int, int/eq, eq/dem, dem/ldpc}
+      \draw[-{Stealth}] (\a) -- (\b);
+  \end{tikzpicture}%
+}
+
+\begin{document}
+\maketitle
+
+%----------------------------------------------------------------------
+\begin{frame}{Autor i promotorzy}
+  \vfill
+  \begin{center}
+    {\Large Wojciech Maćkowiak}\\[1.6em]
+    \structure{Promotor}\\[0.4em]
+    dr inż. Ada Brzoza-Zajęcka\\[1.3em]
+    \structure{Promotor pomocniczy}\\[0.4em]
+    Prof. Dr. George T. Karetsos\\[0.3em]
+    {\small National Technical University of Athens (NTUA)}
+  \end{center}
+  \vfill
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{Cel pracy i pytania badawcze}
+  \structure{Teza / cel}
+  \small
+  \begin{itemize}
+    \item Ocena możliwości i opłacalności \textbf{ML} w RAN (PHY + adaptacja łącza): trening, optymalizacja inferencji, integracja ONNX.
+    \item \textbf{Cross-layer}: moduły L1/L2 osobno i wspólnie (Sionna; docelowo OpenAirInterface).
+  \end{itemize}
+  \vspace{0.35em}
+  \structure{Pytania badawcze (orientacyjnie)}
+  \small
+  \begin{itemize}
+    \item Czy wybrane architektury NN osiągają jakość \textbf{zbliżoną do literatury / baseline} klasycznego (BLER, NMSE, throughput)?
+    \item Jaki \textbf{kompromis jakość -- FLOPs -- latencja} (p50/p99) po PTQ/QAT, pruning, NAS?
+    \item Czy wyniki z Sionny \textbf{przenoszą się} do wybranych trybów OAI (\texttt{nr-ulsim}, RFsim, L2 nFAPI)?
+  \end{itemize}
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{Gdzie użyjemy sieci neuronowych?}
+  \centering
+  \resizebox{0.95\textwidth}{!}{%
+  \begin{tikzpicture}[
+    node distance=0.28cm and 0.45cm,
+    gbox/.style={draw, thick, rounded corners, inner sep=6pt},
+  ]
+    \node[font=\small\bfseries] (glabel) at (0,2.35) {gNB};
+    \node[nnblock] (nr) at (0,1.55) {Neural\\Receiver};
+    \node[nnblock] (dec) at (0,0.75) {Dekoder\\CSI};
+    \node[nnblock] (mcs) at (0,-0.05) {Wybór\\MCS};
+    \node[gbox, fit=(glabel)(nr)(dec)(mcs)] (gNB) {};
+    \node[font=\small\bfseries] (ulabel) at (5.2,1.85) {UE};
+    \node[block] (meas) at (5.2,1.05) {Pomiar\\CSI-RS};
+    \node[nnblock] (enc) at (5.2,0.25) {Enkoder\\CSI};
+    \node[gbox, fit=(ulabel)(meas)(enc)] (UE) {};
+    \draw[-{Stealth}, thick] (enc.west) -- node[above, font=\tiny]{feedback} (dec.east);
+    \draw[-{Stealth}, dashed, red!70!black] (dec) -- (mcs);
+    \node[layer, anchor=east] at (-1.8,1.2) {L1 (PHY)};
+    \node[layer, anchor=east] at (-1.8,0.35) {L2};
+    \node[font=\scriptsize, align=left, anchor=west] at (6.8,0.9) {
+      $\bullet$ odbiór PUSCH (L1)\\
+      $\bullet$ kompresja CSI\\
+      $\bullet$ predykcja CSI\\
+      $\bullet$ adaptacja MCS
+    };
+  \end{tikzpicture}%
+  }
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{L1: Klasyczny odbiornik PUSCH}
+  \centering
+  \structure{Schemat blokowy}
+  \vspace{0.25em}
+  \LOneClassicChain[0.9]
+  \vspace{0.6em}
+  \scriptsize
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \begin{itemize}
+      \item[\textbf{FFT}] CP + OFDM $\rightarrow$ siatka zasobów (subnośne, symbole).
+      \item[\textbf{Est. LS}] Szacunek $H$ na pozycjach \textbf{DMRS} (znane piloty).
+      \item[\textbf{Interp.}] $H$ na RE danych między pilotami.
+    \end{itemize}
+    \column{0.5\textwidth}
+    \begin{itemize}
+      \item[\textbf{LMMSE}] Equalizacja / separacja MIMO, tłumienie szumu.
+      \item[\textbf{Demap}] Symbole QAM $\rightarrow$ miękkie \textbf{LLR} (bity).
+      \item[\textbf{LDPC}] Dekodowanie korekcyjne (3GPP), odzysk transport block.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{L1: Neural Receiver}
+  \centering
+  \structure{Odbiornik klasyczny (referencja)}
+  \vspace{0.15em}
+  \LOneClassicChain[0.78]
+  \vspace{0.45em}
+  \structure{Neural Receiver --- zastąpienie bloków AI}
+  \vspace{0.2em}
+  \begin{tikzpicture}[scale=0.88, every node/.style={transform shape}, node distance=0.2cm and 0.35cm, block/.style={draw, rounded corners, font=\scriptsize, minimum height=0.5cm, inner sep=2pt}]
+    \node[block] (fft2) {FFT};
+    \node[nnblock, right=of fft2, minimum width=2.5cm, align=center] (nn) {Neural RX\\{\scriptsize CNN / CGNN / Transformer}};
+    \node[block, right=of nn] (ldpc2) {LDPC};
+    \draw[-{Stealth}] (fft2) -- (nn);
+    \draw[-{Stealth}] (nn) -- node[above, font=\tiny]{LLR} (ldpc2);
+  \end{tikzpicture}
+  \vspace{0.4em}
+  \scriptsize
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \begin{itemize}
+      \item[\textbf{FFT}] Bez zmian --- wejście: siatka OFDM po synchronizacji.
+      \item[\textbf{Neural RX}] \textbf{Jedna sieć} zamiast: estymacji $H$, interpolacji, LMMSE, demapowania.
+    \end{itemize}
+    \column{0.5\textwidth}
+    \begin{itemize}
+      \item[\textbf{Wyjście NN}] Miękkie LLR dla wszystkich bitów na siatce.
+      \item[\textbf{LDPC}] Bez zmian --- dekoder kanału jak w klasycznym stosie.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{L2: Kompresja raportów CSI}
+  \begin{columns}[T]
+    \column{0.58\textwidth}
+    \centering
+    \resizebox{\textwidth}{!}{%
+    \begin{tikzpicture}[node distance=0.4cm and 0.35cm, font=\scriptsize]
+      \node[block] (csi) {CSI z\\pomiaru};
+      \node[nnblock, right=of csi] (enc) {Enkoder\\(UE)};
+      \node[block, right=of enc] (fb) {$M$ bitów\\feedback};
+      \node[nnblock, right=of fb] (dec) {Dekoder\\(gNB)};
+      \node[block, right=of dec] (re) {CSI\\rekonstr.};
+      \draw[-{Stealth}] (csi) -- (enc) -- (fb) -- (dec) -- (re);
+      \node[below=0.1cm of fb, font=\tiny]{PUCCH/PUSCH};
+    \end{tikzpicture}%
+    }
+    \column{0.42\textwidth}
+    \begin{itemize}
+      \item Autoenkoder UE$\rightarrow$gNB (CsiNet i rozwinięcia).
+      \item Benchmark: Type I/II (3GPP), NMSE, SGCS.
+      \item Cel: mniejszy narzut uplink przy akceptowalnej jakości rekonstrukcji.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{L2: Predykcja CSI}
+  \begin{columns}[T]
+    \column{0.55\textwidth}
+    \centering
+    \begin{tikzpicture}[x=0.9cm, y=0.7cm, font=\scriptsize]
+      \draw[->] (0,0) -- (6.2,0) node[right] {czas (sloty)};
+      \draw (0.5,0.1) -- (0.5,-0.1) node[below] {$t$};
+      \draw (2.5,0.1) -- (2.5,-0.1) node[below] {$t{+}\Delta$};
+      \draw (4.5,0.1) -- (4.5,-0.1) node[below] {$t{+}k$};
+      \node[block] (r1) at (0.5,1) {raport};
+      \node[block] (r2) at (2.5,1) {raport};
+      \node[nnblock] (pred) at (4.5,1.3) {CSI($t{+}k$)};
+      \draw[dashed, gray] (2.5,0) -- (4.5,0) node[midway, below, font=\tiny]{opóźnienie};
+      \draw[-{Stealth}, red!70!black] (r2) -- (pred);
+      \node[font=\tiny, align=center] at (3.5,-0.9) {starzenie kanału\\(mobilność)};
+    \end{tikzpicture}
+    \column{0.45\textwidth}
+    \begin{itemize}
+      \item LSTM/GRU, Transformer --- historia $L$ raportów $\rightarrow$ horyzont $K$ slotów.
+      \item \textbf{Kompresja} $\neq$ \textbf{predykcja}: mniej bitów na raport vs.\ lepsza CSI w chwili decyzji gNB.
+      \item Metryki: NMSE predykcji, goodput w Sionna SYS.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{L2: Wybór MCS (Link Adaptation)}
+  \structure{Problem}
+  \small gNB co transmisję wybiera \textbf{MCS} --- balans: \emph{maksymalny throughput} vs.\ \emph{akceptowalny BLER} (retransmisje HARQ).
+  \vspace{0.5em}
+  \begin{columns}[T]
+    \column{0.33\textwidth}
+    \structure{Co wybieramy?}
+    \small
+    Indeks z tabeli 3GPP NR:\\
+    QPSK, 16-QAM, 64-QAM\ldots\\
+    + szybkość kodowania LDPC
+    \column{0.33\textwidth}
+    \structure{Standard}
+    \small
+    \textbf{ILLA} --- SINR/CQI $\rightarrow$ MCS\\
+    \textbf{OLLA} --- korekta po ACK/NACK HARQ (cel BLER $\approx 10\%$)\\
+    Wejście: ostatni pomiar / raport CSI (może być \textbf{opóźniony})
+    \column{0.33\textwidth}
+    \structure{AI (w pracy)}
+    \small
+    Sieć NN: \textbf{skompresowana lub przewidywana CSI} $\rightarrow$ MCS\\
+    Ten sam zestaw indeksów co w 3GPP\\
+    \textbf{Zysk:} trafniejszy MCS przy mobilności i niedokładnej CSI --- wyższy throughput przy tym samym BLER (Sionna SYS vs.\ OLLA)
+  \end{columns}
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{Architektury NN --- zakres pracy}
+  \tiny
+  \renewcommand{\arraystretch}{1.1}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{@{}p{2.2cm}p{10.6cm}@{}}
+    \toprule
+    \textbf{Moduł} & \textbf{Sieci neuronowe w pracy (porównanie wariantów)} \\
+    \midrule
+    L1 Neural Receiver &
+    CNN (Small/Large); CGNN (CNN+GNN); Transformer \\
+    L2 kompresja CSI &
+    Autoenkoder; CNN (CsiNet, CRNet, ConvCsiNet); Transformer (TransNet, attention) \\
+    L2 predykcja CSI &
+    LSTM/GRU; Transformer; hybrydy CNN+Transformer \\
+    L2 wybór MCS &
+    Sieć neuronowa (predyktor MCS z cech CSI) vs.\ OLLA \\
+    \bottomrule
+  \end{tabular}%
+  }
+  \vspace{0.2em}
+  \scriptsize Inspiracja literaturą: Cammerer et al.; Guo et al. --- \emph{tylko} powyższe cztery moduły.
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{Wkład własny}
+  \small
+  \begin{columns}[T]
+    \column{0.62\textwidth}
+    \begin{block}{85\% --- uczenie maszynowe}
+      \begin{itemize}
+        \item dobór i ulepszanie architektur pod zadania (L1/L2);
+        \item kompromis \textbf{jakość -- złożoność -- latencja}, generalizacja;
+        \item kwantyzacja (PTQ, QAT), pruning, destylacja, NAS (przeszukiwanie architektur) pod budżet slotu.
+      \end{itemize}
+    \end{block}
+    \begin{block}{15\% --- integracja i system}
+      \begin{itemize}
+        \item wszycie \textbf{wszystkich} modułów (Neural RX, CSI, MCS) w OAI (ONNX);
+        \item wpływ \textbf{każdego} modułu osobno oraz \textbf{współdziałania} w jednym stosie;
+        \item ewaluacja \textbf{end-to-end} wpływu na cały system sieci.
+      \end{itemize}
+    \end{block}
+    \column{0.38\textwidth}
+    \centering
+    \begin{tikzpicture}
+      \fill[red!65] (0,0) rectangle (3.825,0.35);
+      \fill[gray!45] (0,0.45) rectangle (0.675,0.8);
+      \node[font=\tiny, anchor=west] at (0,-0.25) {0\%};
+      \node[font=\tiny] at (1.9125,0.17) {85\% ML};
+      \node[font=\tiny] at (0.3375,0.62) {15\% OAI};
+      \node[font=\tiny, anchor=east] at (4.5,-0.25) {100\%};
+    \end{tikzpicture}
+    \vspace{0.5em}
+    \begin{alertblock}{Nowość}
+      \scriptsize Porównanie modułów \emph{osobno i łącznie} w OAI --- nie tylko offline BLER/NMSE w Sionnie.
+    \end{alertblock}
+  \end{columns}
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{Wizja środowiska badawczego}
+  \small
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \structure{Narzędzia i stos}
+    \begin{itemize}
+      \item \textbf{Sionna PHY/SYS} --- trening, BLER/NMSE, wiele UE (SYS).
+      \item \textbf{OpenAirInterface} --- walidacja referencyjna (tryby: unit PHY, RFsim, L2 nFAPI).
+      \item PyTorch $\rightarrow$ \textbf{ONNX} $\rightarrow$ TensorRT / ONNX Runtime.
+    \end{itemize}
+    \structure{Obliczenia}
+    \begin{itemize}
+      \item \textbf{PLGrid / Cyfronet AGH} --- trening GPU, długie symulacje.
+    \end{itemize}
+    \column{0.5\textwidth}
+    \structure{Dane (zbiory)}
+    \begin{itemize}
+      \item Brak jednego gotowego zbioru dla całego problemu --- \textbf{dane syntetyczne} z pipeline'u symulacji.
+      \item Kanały: TDL/CDL/UMi (Sionna), modele AWGN/Rayleigh/TDL w OAI.
+      \item Pary wejście--wyjście pod trening: próbki IQ / CSI / etykiety MCS z generatora scenariuszy 3GPP.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{NVIDIA Sionna PHY i SYS}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \structure{Sionna PHY (link-level)}
+    \begin{itemize}
+      \item łańcuch 5G NR PUSCH, CDL/TDL/UMi;
+      \item trening end-to-end (GPU, TensorFlow/PyTorch);
+      \item BLER/BER vs.\ SNR, Neural Receiver.
+    \end{itemize}
+    \vspace{0.4em}
+    \structure{Zakres w pracy}
+    \begin{itemize}
+      \item Trening / BLER: \textbf{Sionna PHY} + OAI \texttt{nr-ulsim} (PUSCH);
+      \item L2 / wiele UE: \textbf{Sionna SYS} + OAI \textbf{L2 nFAPI} (skalowalność).
+    \end{itemize}
+    \column{0.5\textwidth}
+    \structure{Sionna SYS (system-level)}
+    \begin{itemize}
+      \item wiele użytkowników, abstrakcja PHY;
+      \item ILLA/OLLA gotowe w symulatorze;
+      \item throughput, cross-layer (CSI $\rightarrow$ MCS).
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{OpenAirInterface --- L1 (Neural Receiver)}
+  \small
+  \begin{columns}[T]
+    \column{0.52\textwidth}
+    \structure{Faza startowa: \texttt{nr-ulsim} / \texttt{nr-dlsim}}
+    \begin{itemize}
+      \item Izolowany symulator PHY (bez MAC/RRC/core).
+      \item Kanał wbudowany: AWGN, TDL-A/B/C\ldots
+      \item Podmiana bloku w \texttt{openair1/PHY/} $\rightarrow$ inferencja ONNX.
+      \item Szybkie krzywe \textbf{BER/BLER vs.\ SNR} (standard dla Neural RX).
+    \end{itemize}
+    \column{0.48\textwidth}
+    \structure{Później: RFsimulator}
+    \begin{itemize}
+      \item Pełny stos gNB + \texttt{nrUE}, IQ po sieci (TCP), bez SDR.
+      \item Kanał i szum w locie --- test \textbf{zintegrowany} (L1 $\rightarrow$ ping/iperf).
+      \item Cięższy obliczeniowo; zwykle \textbf{1--2 UE}, nie dziesiątki.
+    \end{itemize}
+  \end{columns}
+  \vspace{0.3em}
+  \scriptsize Trening modeli: Sionna PHY; walidacja w OAI --- najpierw \texttt{nr-ulsim}, potem RFsim.
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{OpenAirInterface --- L2 i wiele UE (CSI)}
+  \small
+  \begin{columns}[T]
+    \column{0.52\textwidth}
+    \structure{L2 nFAPI Simulator}
+    \begin{itemize}
+      \item Brak próbek IQ (L1 pominięte); styk MAC--PHY przez nFAPI.
+      \item \textbf{Dziesiątki/setki UE} na jednej maszynie.
+      \item CSI: wstrzyknięcie raportów (np.\ \texttt{nfapi\_nr\_csi\_report\_t}) + wpływ na scheduler MAC.
+    \end{itemize}
+    \column{0.48\textwidth}
+    \structure{RFsimulator, wiele \texttt{nrUE}}
+    \begin{itemize}
+      \item Prawdziwa estymacja CSI-RS na L1 $\rightarrow$ L2.
+      \item Realistyczne, ale L1 zasobożerne; często \textbf{3--5 UE} bez real-time.
+    \end{itemize}
+  \end{columns}
+  \vspace{0.3em}
+  \scriptsize Kompresja/dekompresja CSI: najpierw L1 (1--2 UE, RFsim), skalowalność LA --- L2 nFAPI + symulowane raporty.
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{Workflow integracji OAI (3 fazy)}
+  \small
+  \begin{enumerate}
+    \item \textbf{L1 Neural RX:} trening (Sionna) $\rightarrow$ ONNX $\rightarrow$ \texttt{nr-ulsim} (BLER/BER) $\rightarrow$ RFsim (1--2 UE, integracja).
+    \item \textbf{CSI (kompresja):} RFsim, enkoder UE + dekoder gNB na L1; raport trafia do MAC przez nFAPI.
+    \item \textbf{Skalowalność L2:} L2 nFAPI --- symulacja algorytmu kompresji/predykcji i test schedulera / LA dla \textbf{10+ UE} (bez pełnego L1 na każde UE).
+  \end{enumerate}
+  \vspace{0.4em}
+  \structure{Obliczenia:} PLGrid / Cyfronet AGH (trening, Sionna, ciężkie symulacje OAI).
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{OpenAirInterface --- repo}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \IfFileExists{imgs/oai_github.png}{%
+      \includegraphics[width=\textwidth]{imgs/oai_github.png}%
+    }{%
+      \fbox{\parbox[c][0.22\textheight][c]{\textwidth}{\centering\scriptsize \url{github.com/OPENAIRINTERFACE/openairinterface5g}}}%
+    }
+    \column{0.52\textwidth}
+    \small
+    \begin{itemize}
+      \item ONNX: Neural RX, autoenkoder CSI, predyktor MCS (docelowo wszystkie moduły).
+      \item Ewaluacja: moduł po module $\rightarrow$ konfiguracja \textbf{pełna} (cross-layer).
+      \item Różne \textbf{tryby OAI} do różnych pytań (PHY unit test vs.\ MAC skala).
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{Optymalizacja inferencji (Hardware-Aware ML)}
+  \small
+  \begin{itemize}
+    \item \textbf{Pruning}, destylacja, \textbf{kwantyzacja} FP16 / INT8:
+      \begin{itemize}
+        \item \textbf{PTQ} --- \emph{post-training quantization} (kwantyzacja \textbf{po} treningu; kalibracja skal na danych reprezentatywnych).
+        \item \textbf{QAT} --- \emph{quantization-aware training} (trening z symulacją niskiej precyzji; lepsza jakość INT8 niż sama PTQ).
+      \end{itemize}
+    \item \textbf{NAS} --- \emph{neural architecture search} (przeszukiwanie architektur pod budżet latencji); redukcja głębokości (multi-loss, mniej iteracji CGNN).
+    \item Pipeline: PyTorch $\rightarrow$ \textbf{ONNX} $\rightarrow$ TensorRT (GPU) / \textbf{ONNX Runtime} (CPU, autoenkoder CSI $\sim$18\,MB).
+    \item Budżet: $T_{\mathrm{slot}} = 0{,}5$\,ms (SCS 30\,kHz); metryki p50/p99 latencji.
+  \end{itemize}
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{Planowany wynik: jakość vs.\ koszt}
+  \begin{columns}[T]
+    \column{0.55\textwidth}
+    \includegraphics[width=\textwidth]{imgs/latency_result_diagram.png}
+    \column{0.45\textwidth}
+    \scriptsize
+    \textbf{Przykład z literatury} (kompresja CSI): NMSE vs.\ FLOPs, rozmiar modelu.\\[0.5em]
+    \textbf{Cel w pracy:} analogiczne wykresy dla własnych modeli --- NMSE/BLER vs.\ FLOPs \emph{i} latencja na docelowym CPU/GPU.\\[0.4em]
+    Źródło ilustracji: Guo et al., \emph{Overview of DL-based CSI Feedback}.
+  \end{columns}
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{Orientacyjny harmonogram}
+  \small
+  \begin{itemize}
+    \item \textbf{Do stycznia 2027} --- \alert{decyzja o środowiskach testowych}:
+      wersje \textbf{Sionna PHY/SYS}, gałąź/commit \textbf{OAI}, konkretne tryby (\texttt{nr-ulsim}/\texttt{nr-dlsim}, RFsim, L2 nFAPI), konfiguracja PLGrid.
+    \item \textbf{I--II 2027} --- implementacja i trening modułów (L1, potem L2); optymalizacja inferencji; eksperymenty jakość vs.\ koszt.
+    \item \textbf{II--III 2027} --- integracja ONNX w OAI (fazy 1--3); ewaluacja cross-layer; dopracowanie wyników.
+    \item \textbf{IV 2027} --- pisanie pracy, obrona.
+  \end{itemize}
+  \vspace{0.3em}
+  \scriptsize Harmonogram zależy od postępu integracji OAI; rdzeń ML może być zamknięty wcześniej w Sionnie.
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{Ocena ryzyka}
+  \small
+  \structure{Ogólna ocena: \textbf{niskie ryzyko} ukończenia pracy z sensownym wynikiem naukowym.}
+  \begin{itemize}
+    \item \textbf{Integracja OAI} --- największa niepewność (czas, debug stosu). \textbf{Plan B}: pełna ewaluacja w \textbf{Sionnie} (prostsze, wystarczające do tezy ML).
+    \item \textbf{Odtworzenie wyników z paperów} --- realistyczne; baza do porównań architektur.
+    \item \textbf{Własny improvement} (architektura, latencja) --- cel badawczy; \emph{może} nie dać zysku w każdym module --- wtedy wkład = rzetelna analiza kompromisów + integracja/system.
+  \end{itemize}
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{Podsumowanie}
+  \begin{enumerate}
+    \item \textbf{L1} --- Neural Receiver (Sionna PHY).
+    \item \textbf{L2} --- kompresja CSI, predykcja CSI, wybór MCS (Sionna SYS).
+    \item Architektury z literatury $\rightarrow$ \textbf{ulepszenia} i wykresy jakość/koszt/latencja.
+    \item Ścieżka: Sionna $\rightarrow$ optymalizacja $\rightarrow$ OAI (3 fazy: \texttt{nr-ulsim} / RFsim / L2 nFAPI).
+  \end{enumerate}
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}[allowframebreaks]{Bibliografia (wybór)}
+  \footnotesize
+  \begin{itemize}
+    \item S. Cammerer et al., \emph{A Neural Receiver for 5G NR Multi-user MIMO}, arXiv:2312.02601.
+    \item R. Wiesmayr et al., \emph{Design of a Standard-Compliant Real-Time Neural Receiver for 5G NR}, arXiv:2409.02912.
+    \item J. Guo et al., \emph{Overview of Deep Learning-based CSI Feedback in Massive MIMO Systems}, arXiv:2206.14383.
+    \item Raport planu badawczego (Sionna PHY/SYS, OAI, eksperymenty E1--E10).
+    \item 3GPP TR 38.843 --- AI/ML for NR air interface.
+  \end{itemize}
+\end{frame}
+
+\end{document}
