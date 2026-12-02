@@ -6,8 +6,35 @@
 \usepackage[T1]{fontenc}
 \usepackage{graphicx}
 \usepackage{booktabs}
+\usepackage{pgfplots}
+\usepackage{pgfplotstable}
+\pgfplotsset{compat=1.18}
+\pgfplotsset{
+  l1plot/.style={
+    width=\linewidth,
+    height=2.65cm,
+    tick label style={font=\tiny},
+    label style={font=\tiny},
+    grid=major,
+    font=\tiny,
+  },
+  l1legendbelow/.style={
+    font=\tiny,
+    at={(0.5,-0.38)},
+    anchor=north,
+    legend columns=-1,
+    draw=none,
+  },
+  l1legendsw/.style={
+    font=\tiny,
+    legend pos=south west,
+    draw=none,
+  },
+}
+\newcommand{\fitimg}[3]{\includegraphics[width=#1,height=#2,keepaspectratio]{#3}}
+\newcommand{\lonecapt}[1]{\parbox{\linewidth}{\tiny #1}}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta, positioning, shapes.geometric, calc, fit}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, calc, fit, decorations.pathreplacing}
 
 \mode<beamer>{
   \hypersetup{pdfpagemode=FullScreen, colorlinks, linkcolor=, urlcolor=HTML2A1B81}
@@ -63,16 +90,17 @@
   \structure{Teza / cel}
   \small
   \begin{itemize}
-    \item Ocena możliwości i opłacalności \textbf{ML} w RAN (PHY + adaptacja łącza): trening, optymalizacja inferencji, integracja ONNX.
-    \item \textbf{Cross-layer}: moduły L1/L2 osobno i wspólnie (Sionna; docelowo OpenAirInterface).
+    \item \textbf{Neural Receiver} (CGNN, multi-loss) daje odczyt LLR po każdej iteracji, ale pełna głębokość nie mieści się w budżecie slotu ($\sim$0,5--1\,ms).
+    \item \textbf{Rdzeń:} sterownik co slot wybiera poziom obliczeń $0\ldots N$ --- $0$ = LMMSE (fallback przy niskiej pewności / OOD), $1\ldots N$ = liczba iteracji NRX (early exit).
   \end{itemize}
-  \vspace{0.35em}
-  \structure{Pytania badawcze (orientacyjnie)}
-  \small
+  \vspace{0.2em}
+  \structure{Pytania badawcze}
+  \footnotesize
   \begin{itemize}
-    \item Czy wybrane architektury NN osiągają jakość \textbf{zbliżoną do literatury / baseline} klasycznego (BLER, NMSE, throughput)?
-    \item Jaki \textbf{kompromis jakość -- FLOPs -- latencja} (p50/p99) po PTQ/QAT, pruning, NAS?
-    \item Czy wyniki z Sionny \textbf{przenoszą się} do wybranych trybów OAI (\texttt{nr-ulsim}, RFsim, L2 nFAPI)?
+    \item Czy pewność z odczytów pośrednich NRX (|$LLR$|, entropia, $\Delta LLR$, CRC) przewiduje sukces TB lepiej niż SINR / decider pilotowy (AUROC, kalibracja)?
+    \item Ile średnich iteracji i latencji p99 oszczędza adaptacja przy tym samym BLER co stała głębokość (Pareto BLER--obliczenia)?
+    \item Czy poziom $0$ (LMMSE) chroni przed OOD (Doppler, delay spread) przy mniejszym koszcie niż detect-and-rollback z literatury?
+    \item \textit{Rozszerzenia:} wpływ zmiennego odbiornika na OLLA/NN-LA z miary LLR; HARQ po kalibracji LLR (niski priorytet).
   \end{itemize}
 \end{frame}
 
@@ -83,25 +111,28 @@
   \begin{tikzpicture}[
     node distance=0.28cm and 0.45cm,
     gbox/.style={draw, thick, rounded corners, inner sep=6pt},
+    secblock/.style={block, fill=gray!12, draw=gray!60},
+    extblock/.style={block, fill=orange!10, draw=orange!60!black, thick},
   ]
-    \node[font=\small\bfseries] (glabel) at (0,2.35) {gNB};
-    \node[nnblock] (nr) at (0,1.55) {Neural\\Receiver};
-    \node[nnblock] (dec) at (0,0.75) {Dekoder\\CSI};
-    \node[nnblock] (mcs) at (0,-0.05) {Wybór\\MCS};
-    \node[gbox, fit=(glabel)(nr)(dec)(mcs)] (gNB) {};
+    \node[font=\small\bfseries] (glabel) at (0,2.45) {gNB};
+    \node[nnblock] (nr) at (0,1.65) {Neural\\Receiver};
+    \node[nnblock] (ctl) at (0,0.88) {Sterownik\\pewności};
+    \node[extblock, font=\scriptsize, align=center] (la) at (0,0.05) {Predykcja / MCS\\{\scriptsize rozszerzenie}};
+    \node[secblock, font=\tiny] (dec) at (0,-0.75) {Dekoder CSI\\\scriptsize (poboczne)};
+    \node[gbox, fit=(glabel)(nr)(dec)] (gNB) {};
     \node[font=\small\bfseries] (ulabel) at (5.2,1.85) {UE};
     \node[block] (meas) at (5.2,1.05) {Pomiar\\CSI-RS};
-    \node[nnblock] (enc) at (5.2,0.25) {Enkoder\\CSI};
+    \node[secblock, font=\tiny] (enc) at (5.2,-0.05) {Enkoder CSI\\\scriptsize (poboczne)};
     \node[gbox, fit=(ulabel)(meas)(enc)] (UE) {};
-    \draw[-{Stealth}, thick] (enc.west) -- node[above, font=\tiny]{feedback} (dec.east);
-    \draw[-{Stealth}, dashed, red!70!black] (dec) -- (mcs);
-    \node[layer, anchor=east] at (-1.8,1.2) {L1 (PHY)};
+    \draw[-{Stealth}, thick, red!70!black] (nr.south) -- node[right, font=\tiny]{LLR / iter.} (ctl);
+    \draw[-{Stealth}, thick, red!70!black] (ctl.south) -- node[right, font=\tiny]{poziom $0\ldots N$} (la);
+    \draw[-{Stealth}, dashed, gray] (enc.west) -- (dec.east);
+    \node[layer, anchor=east] at (-1.8,1.25) {L1 (PHY)};
     \node[layer, anchor=east] at (-1.8,0.35) {L2};
-    \node[font=\scriptsize, align=left, anchor=west] at (6.8,0.9) {
-      $\bullet$ odbiór PUSCH (L1)\\
-      $\bullet$ kompresja CSI\\
-      $\bullet$ predykcja CSI\\
-      $\bullet$ adaptacja MCS
+    \node[font=\scriptsize, align=left, anchor=west] at (6.8,0.85) {
+      $\bullet$ \textbf{rdzeń:} NRX + sterownik\\
+      $\bullet$ early exit i fallback LMMSE\\
+      $\bullet$ LA/HARQ, CSI --- opcjonalnie
     };
   \end{tikzpicture}%
   }
@@ -132,33 +163,229 @@
 \end{frame}
 
 %----------------------------------------------------------------------
-\begin{frame}{L1: Neural Receiver}
-  \centering
-  \structure{Odbiornik klasyczny (referencja)}
-  \vspace{0.15em}
-  \LOneClassicChain[0.78]
-  \vspace{0.45em}
-  \structure{Neural Receiver --- zastąpienie bloków AI}
-  \vspace{0.2em}
-  \begin{tikzpicture}[scale=0.88, every node/.style={transform shape}, node distance=0.2cm and 0.35cm, block/.style={draw, rounded corners, font=\scriptsize, minimum height=0.5cm, inner sep=2pt}]
-    \node[block] (fft2) {FFT};
-    \node[nnblock, right=of fft2, minimum width=2.5cm, align=center] (nn) {Neural RX\\{\scriptsize CNN / CGNN / Transformer}};
-    \node[block, right=of nn] (ldpc2) {LDPC};
-    \draw[-{Stealth}] (fft2) -- (nn);
-    \draw[-{Stealth}] (nn) -- node[above, font=\tiny]{LLR} (ldpc2);
-  \end{tikzpicture}
-  \vspace{0.4em}
+\begin{frame}{L1 klasyczny: FFT i estymacja LS}
   \scriptsize
   \begin{columns}[T]
-    \column{0.5\textwidth}
+    \column{0.48\textwidth}
+    \structure{FFT --- wejście $\rightarrow$ wyjście}
+    \begin{tikzpicture}
+      \begin{axis}[l1plot, xlabel={$n$}, ylabel={$\Re\{r[n]\}$}]
+        \addplot[thick, blue!70!black] table[col sep=comma, x=n, y=r] {data/l1/fft_time.csv};
+        \addplot[dashed, gray] coordinates {(6,0) (6,0.45)};
+      \end{axis}
+    \end{tikzpicture}
+    \lonecapt{Usuwamy CP i wykonujemy FFT: próbki w czasie stają się wartościami na subnośnych, czyli siatką $Y[k,l]$.}
+    \column{0.48\textwidth}
+    \structure{LS --- $|H|$ na pilotach vs prawda}
+    \begin{tikzpicture}
+      \begin{axis}[l1plot, xlabel={$k$}, ylabel={$|H|$}, legend style={l1legendbelow}]
+        \addplot[gray, thick] table[col sep=comma, x=k, y=hmag] {data/l1/ls_truth.csv};
+        \addplot[only marks, mark=*, red!70!black, mark size=1.2pt]
+          table[col sep=comma, x=k, y=hhat] {data/l1/ls_pilot.csv};
+        \legend{prawdziwe $|H|$, $\hat{H}_{\mathrm{LS}}$ @ DMRS}
+      \end{axis}
+    \end{tikzpicture}
+    \lonecapt{Na pilotach DMRS znamy nadany symbol $X_p$, więc $\hat H = Y_p / X_p$. Kanał znamy tylko w kilku punktach.}
+  \end{columns}
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{L1 klasyczny: interpolacja i LMMSE}
+  \scriptsize
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \structure{Interpolacja $\hat{H}$ na całej siatce}
+    \begin{tikzpicture}
+      \begin{axis}[l1plot, xlabel={$k$}, ylabel={$|\hat{H}|$}, legend style={l1legendbelow}]
+        \addplot[gray, dashed] table[col sep=comma, x=k, y=hmag] {data/l1/interp_truth.csv};
+        \addplot[blue!70!black, thick] table[col sep=comma, x=k, y=hhat] {data/l1/interp_full.csv};
+        \addplot[only marks, mark=*, red!70!black, mark size=1pt]
+          table[col sep=comma, x=k, y=hmag] {data/l1/interp_pilot.csv};
+        \legend{prawda, interpolacja, piloty}
+      \end{axis}
+    \end{tikzpicture}
+    \lonecapt{Wartości $H$ między pilotami uzupełniamy, więc kanał jest znany na każdym RE z danymi.}
+    \column{0.48\textwidth}
+    \structure{LMMSE --- chmura $y$ $\rightarrow$ $\hat{x}$}
+    \begin{columns}
+      \column{0.48\textwidth}
+      \centering\tiny przed EQ
+      \begin{tikzpicture}
+        \begin{axis}[l1plot, height=2.35cm, axis equal image, xlabel={$\Re$}, ylabel={$\Im$}]
+          \addplot[only marks, mark=o, blue!50, mark size=0.8pt]
+            table[col sep=comma, x=x, y=y] {data/l1/lmmse_in.csv};
+        \end{axis}
+      \end{tikzpicture}
+      \column{0.48\textwidth}
+      \centering\tiny po EQ
+      \begin{tikzpicture}
+        \begin{axis}[l1plot, height=2.35cm, axis equal image, xlabel={$\Re$}, ylabel={$\Im$}]
+          \addplot[only marks, mark=o, red!60, mark size=0.8pt]
+            table[col sep=comma, x=x, y=y] {data/l1/lmmse_out.csv};
+        \end{axis}
+      \end{tikzpicture}
+    \end{columns}
+    \lonecapt{Odwracamy wpływ kanału z uwzględnieniem szumu; chmura wraca w okolice punktów QAM.}
+  \end{columns}
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{L1 klasyczny: demapper i LDPC}
+  \scriptsize
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \structure{Demapper --- konstelacja QPSK}
+    \begin{tikzpicture}
+      \begin{axis}[
+        l1plot, height=2.75cm, axis equal image,
+        xlabel={$\Re\{\hat{x}\}$}, ylabel={$\Im\{\hat{x}\}$},
+        xmin=-0.95, xmax=0.95, ymin=-0.95, ymax=0.95]
+        \addplot[dashed, gray] coordinates {(-0.95,0) (0.95,0)};
+        \addplot[dashed, gray] coordinates {(0,-0.95) (0,0.95)};
+        \addplot[only marks, mark=o, blue!55, mark size=0.75pt]
+          table[col sep=comma, x=x, y=y, restrict expr to domain={\thisrow{cls}}{0:0}] {data/l1/demap_points.csv};
+        \addplot[only marks, mark=o, orange!75, mark size=0.75pt]
+          table[col sep=comma, x=x, y=y, restrict expr to domain={\thisrow{cls}}{1:1}] {data/l1/demap_points.csv};
+        \addplot[only marks, mark=o, red!55, mark size=0.75pt]
+          table[col sep=comma, x=x, y=y, restrict expr to domain={\thisrow{cls}}{2:2}] {data/l1/demap_points.csv};
+        \addplot[only marks, mark=o, violet!60, mark size=0.75pt]
+          table[col sep=comma, x=x, y=y, restrict expr to domain={\thisrow{cls}}{3:3}] {data/l1/demap_points.csv};
+        \addplot[only marks, mark=x, black, mark size=2.8pt]
+          table[col sep=comma, x=x, y=y] {data/l1/demap_ideal.csv};
+        \draw[->, thick, red!70!black] (axis cs:0.32,-0.38) -- (axis cs:0.71,-0.71);
+      \end{axis}
+    \end{tikzpicture}
+    \lonecapt{Porównujemy próbkę z idealnymi punktami: najbliższy daje bity, odległości --- pewność (LLR).}
+    \column{0.48\textwidth}
+    \structure{LDPC --- zysk kodowania (BLER vs SNR)}
+    \begin{tikzpicture}
+      \begin{semilogyaxis}[
+        l1plot, xlabel={$E_b/N_0$ [dB]}, ylabel={wskaźnik błędów},
+        legend style={l1legendbelow}]
+        \addplot[mark=square*, thick, gray] table[col sep=comma, x=snrdb, y=beruncoded] {data/l1/ldpc_curve.csv};
+        \addplot[mark=*, thick, red!70!black] table[col sep=comma, x=snrdb, y=blerldpc] {data/l1/ldpc_curve.csv};
+        \legend{BER (twardy), BLER po LDPC}
+      \end{semilogyaxis}
+    \end{tikzpicture}
+    \lonecapt{Dekoder wykorzystuje redundancję i miękkie LLR; przy tym samym SNR BLER spada o rzędy wielkości.}
+  \end{columns}
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{L1: Neural Receiver}
+  \small
+  \begin{columns}[T]
+    \column{0.52\textwidth}
+    \fitimg{\linewidth}{0.38\textheight}{{imgs/Advanced Neural Receiver-1.png}}
+    \vspace{0.15em}
+    \fitimg{\linewidth}{0.38\textheight}{{imgs/neural-received-architecture.png}}
+    \column{0.48\textwidth}
+    \structure{Zastąpienie łańcucha klasycznego}
+    \vspace{0.2em}
+    \LOneClassicChain[0.72]
+    \vspace{0.35em}
+    \begin{tikzpicture}[scale=0.82, every node/.style={transform shape}, node distance=0.18cm and 0.3cm]
+      \node[block, font=\scriptsize] (f) {FFT};
+      \node[nnblock, right=of f, minimum width=2.2cm, align=center, font=\scriptsize] (n) {Neural RX};
+      \node[block, font=\scriptsize, right=of n] (l) {LDPC};
+      \draw[-{Stealth}] (f) -- (n) -- node[above, font=\tiny]{LLR} (l);
+    \end{tikzpicture}
+    \vspace{0.35em}
+    \scriptsize
+    Wejście: cała siatka $Y$ (opcj. $\hat{H}_{\mathrm{LS}}$, $N_0$). Wyjście: LLR $\rightarrow$ LDPC.\\[0.25em]
+    Inspiracja: Cammerer (CGNN); Wiesmayr (Var-MCS, real-time).
+  \end{columns}
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{Adaptacyjny odbiornik: early exit i fallback}
+  \small
+  \begin{columns}[T]
+    \column{0.58\textwidth}
+    \centering
+    \begin{tikzpicture}[
+      node distance=0.28cm and 0.38cm,
+      flow/.style={-{Stealth}, thick},
+      decision/.style={diamond, aspect=2.2, draw, font=\tiny, inner sep=0.5pt, fill=yellow!15, align=center},
+    ]
+      \node[block, font=\tiny] (rg) {Siatka $Y$};
+      \node[nnblock, right=of rg, font=\tiny] (it1) {NRX $k{=}1$};
+      \node[decision, right=of it1] (c1) {pewność?};
+      \node[nnblock, right=of c1, font=\tiny] (itk) {NRX $k{=}2\ldots N$};
+      \node[block, right=of itk, font=\tiny] (ldpc) {LDPC};
+      \node[block, below=0.5cm of c1, font=\tiny] (lmmse) {LMMSE ($0$)};
+      \draw[flow] (rg) -- (it1) -- (c1);
+      \draw[flow] (c1.south) -- node[left, font=\tiny, xshift=-1pt]{niska/OOD} (lmmse);
+      \draw[flow] (c1.east) -- node[above, font=\tiny]{średnia} (itk);
+      \draw[flow] (itk) -- (ldpc);
+      \draw[flow] (lmmse.east) -| (ldpc.south);
+      \draw[flow] (c1.north) -- ++(0,0.5) -| node[near start, above, font=\tiny]{wysoka} (ldpc.north);
+    \end{tikzpicture}
+    \column{0.42\textwidth}
+    \scriptsize
+    \structure{Sterownik (rdzeń)}
     \begin{itemize}
-      \item[\textbf{FFT}] Bez zmian --- wejście: siatka OFDM po synchronizacji.
-      \item[\textbf{Neural RX}] \textbf{Jedna sieć} zamiast: estymacji $H$, interpolacji, LMMSE, demapowania.
+      \item Cechy: $|LLR|$, entropia bitów, $\Delta LLR$ między iteracjami, $P(\mathrm{CRC\,OK})$.
+      \item Poziomy $0\ldots N$: $0$ = fallback LMMSE bez równoległego liczenia dwóch odbiorników.
+      \item Warianty: progi, mały MLP; ograniczenie budżetu latencji slotu.
     \end{itemize}
-    \column{0.5\textwidth}
+  \end{columns}
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{Trening NRX: multi-loss (każda iteracja $\rightarrow$ etykiety)}
+  \scriptsize
+  \centering
+  \begin{tikzpicture}[
+    node distance=0.26cm and 0.55cm,
+    flow/.style={-{Stealth}, thick},
+    lossline/.style={-{Stealth}, dashed, red!65!black, thick},
+    lossbox/.style={draw=red!60!black, fill=red!8, rounded corners=2pt, font=\tiny, inner sep=2pt},
+  ]
+    \node[block, font=\tiny] (y) {Siatka $Y$};
+    \node[nnblock, right=of y, font=\tiny] (init) {Inicj. CNN};
+    \node[nnblock, right=of init, font=\tiny, minimum width=1.5cm] (it1) {CGNN $k{=}1$};
+    \node[nnblock, right=of it1, font=\tiny, minimum width=1.5cm] (it2) {CGNN $k{=}2$};
+    \node[font=\tiny] (dots) at ($(it2.east)+(0.45,0)$) {$\cdots$};
+    \node[nnblock, right=0.35cm of dots, font=\tiny, minimum width=1.5cm] (itn) {CGNN $k{=}N$};
+    \draw[flow] (y) -- (init) -- (it1) -- (it2) -- (dots) -- (itn);
+
+    \node[block, below=0.42cm of it1, font=\tiny] (r1) {$\hat{\mathrm{LLR}}^{(1)}$};
+    \node[block, below=0.42cm of it2, font=\tiny] (r2) {$\hat{\mathrm{LLR}}^{(2)}$};
+    \node[block, below=0.42cm of itn, font=\tiny] (rn) {$\hat{\mathrm{LLR}}^{(N)}$};
+    \draw[flow] (it1.south) -- (r1);
+    \draw[flow] (it2.south) -- (r2);
+    \draw[flow] (itn.south) -- (rn);
+
+    \node[block, right=0.85cm of itn, font=\tiny, align=center] (gt) {Etykiety $y$\\{\tiny bity lub LLR ref.}};
+
+    \node[lossbox] (l1) at ($(r1.east)!0.55!(gt.west)$) {BCE};
+    \node[lossbox] (l2) at ($(r2.east)!0.55!(gt.west)$) {BCE};
+    \node[lossbox] (ln) at ($(rn.east)!0.55!(gt.west)$) {BCE};
+    \draw[lossline] (r1.east) -- (l1.west);
+    \draw[lossline] (r2.east) -- (l2.west);
+    \draw[lossline] (rn.east) -- (ln.west);
+    \draw[lossline] (l1.east) -- (gt.west);
+    \draw[lossline] (l2.east) -- (gt.west);
+    \draw[lossline] (ln.east) -- (gt.west);
+
+    \node[font=\tiny, align=center, below=0.55cm of r2] (sum) {$\mathcal{L}=\sum_{k=1}^{N}\mathrm{BCE}\bigl(\hat{\mathrm{LLR}}^{(k)},\,y\bigr)$\quad $\Rightarrow$\quad każdy readout nadaje się do LDPC (early exit)};
+  \end{tikzpicture}
+  \vspace{0.35em}
+  {\tiny Cammerer / Wiesmayr: losowe $N_{it}$, SNR i kanał w treningu; w inferencji sterownik wybiera $k$ bez dotrenowania wag CGNN.}
+\end{frame}
+
+\begin{frame}{Sionna PHY: łańcuch PUSCH}
+  \small
+  \begin{columns}[T]
+    \column{0.58\textwidth}
+    \fitimg{\linewidth}{0.78\textheight}{{imgs/Advanced Neural Receiver-2.png}}
+    \column{0.42\textwidth}
+    \scriptsize
     \begin{itemize}
-      \item[\textbf{Wyjście NN}] Miękkie LLR dla wszystkich bitów na siatce.
-      \item[\textbf{LDPC}] Bez zmian --- dekoder kanału jak w klasycznym stosie.
+      \item \textbf{LS + LMMSE:} klasyczny punkt odniesienia.
+      \item \textbf{Perfect CSI:} górna granica przy idealnej wiedzy o kanale.
+      \item \textbf{Neural Receiver:} jedna sieć zamiast estymacji, equalizacji i demappera; dekoder LDPC bez zmian.
     \end{itemize}
   \end{columns}
 \end{frame}
@@ -181,9 +408,9 @@
     }
     \column{0.42\textwidth}
     \begin{itemize}
-      \item Autoenkoder UE$\rightarrow$gNB (CsiNet i rozwinięcia).
-      \item Benchmark: Type I/II (3GPP), NMSE, SGCS.
-      \item Cel: mniejszy narzut uplink przy akceptowalnej jakości rekonstrukcji.
+      \item \textbf{Moduł poboczny:} odtworzenie CsiNet/CRNet, bez roszczenia nowości.
+      \item Benchmark: Type I/II (3GPP), NMSE; opcjonalnie wpływ na MCS.
+      \item Kontekst: Rel-18/19 (TR 38.843), PoC interoperacyjne Nokia 2025.
     \end{itemize}
   \end{columns}
 \end{frame}
@@ -207,37 +434,29 @@
     \end{tikzpicture}
     \column{0.45\textwidth}
     \begin{itemize}
-      \item LSTM/GRU, Transformer --- historia $L$ raportów $\rightarrow$ horyzont $K$ slotów.
-      \item \textbf{Kompresja} $\neq$ \textbf{predykcja}: mniej bitów na raport vs.\ lepsza CSI w chwili decyzji gNB.
-      \item Metryki: NMSE predykcji, goodput w Sionna SYS.
+      \item Predykcja \textbf{metryki LA} (efektywnego SINR / BMDR z LLR), nie pełnej macierzy $H$.
+      \item Historia $L$ slotów $\rightarrow$ horyzont $K$ --- wejście predyktora MCS.
+      \item Baseline: filtr Wienera (2511.20160); GRU jeśli lepsza generalizacja.
     \end{itemize}
   \end{columns}
 \end{frame}
 
 %----------------------------------------------------------------------
 \begin{frame}{L2: Wybór MCS (Link Adaptation)}
-  \structure{Problem}
-  \small gNB co transmisję wybiera \textbf{MCS} --- balans: \emph{maksymalny throughput} vs.\ \emph{akceptowalny BLER} (retransmisje HARQ).
-  \vspace{0.5em}
+  \small
   \begin{columns}[T]
-    \column{0.33\textwidth}
-    \structure{Co wybieramy?}
-    \small
-    Indeks z tabeli 3GPP NR:\\
-    QPSK, 16-QAM, 64-QAM\ldots\\
-    + szybkość kodowania LDPC
-    \column{0.33\textwidth}
-    \structure{Standard}
-    \small
-    \textbf{ILLA} --- SINR/CQI $\rightarrow$ MCS\\
-    \textbf{OLLA} --- korekta po ACK/NACK HARQ (cel BLER $\approx 10\%$)\\
-    Wejście: ostatni pomiar / raport CSI (może być \textbf{opóźniony})
-    \column{0.33\textwidth}
-    \structure{AI (w pracy)}
-    \small
-    Sieć NN: \textbf{skompresowana lub przewidywana CSI} $\rightarrow$ MCS\\
-    Ten sam zestaw indeksów co w 3GPP\\
-    \textbf{Zysk:} trafniejszy MCS przy mobilności i niedokładnej CSI --- wyższy throughput przy tym samym BLER (Sionna SYS vs.\ OLLA)
+    \column{0.38\textwidth}
+    \fitimg{\linewidth}{0.24\textheight}{{imgs/The principles of link adaptation.png}}
+    \column{0.31\textwidth}
+    \fitimg{\linewidth}{0.22\textheight}{{imgs/Inner-Loop Link Adaptation.png}}
+    \vspace{0.1em}
+    \fitimg{\linewidth}{0.22\textheight}{{imgs/Outer-Loop Link Adaption.png}}
+    \column{0.31\textwidth}
+    \structure{AI w pracy --- rozszerzenie}
+    \scriptsize
+    Wejście NN: miara z LLR NRX + \textbf{poziom odbiornika} w slocie + ACK/NACK.\\[0.35em]
+    Baseline: \textbf{ILLA + OLLA}, \textbf{SALAD} (SRK / OAI).\\[0.35em]
+    Pytanie: jak zmienne $0\ldots N$ wpływa na zbieżność OLLA względem stałego NRX.
   \end{columns}
 \end{frame}
 
@@ -251,181 +470,225 @@
     \textbf{Moduł} & \textbf{Sieci neuronowe w pracy (porównanie wariantów)} \\
     \midrule
     L1 Neural Receiver &
-    CNN (Small/Large); CGNN (CNN+GNN); Transformer \\
-    L2 kompresja CSI &
-    Autoenkoder; CNN (CsiNet, CRNet, ConvCsiNet); Transformer (TransNet, attention) \\
-    L2 predykcja CSI &
-    LSTM/GRU; Transformer; hybrydy CNN+Transformer \\
-    L2 wybór MCS &
-    Sieć neuronowa (predyktor MCS z cech CSI) vs.\ OLLA \\
+    CNN (Small/Large); CGNN (CNN+GNN); multi-loss Wiesmayra \\
+    Sterownik pewności (rdzeń) &
+    Progi lub mały MLP na statystykach LLR po iteracjach; poziom $0\ldots N$ \\
+    L2 kompresja CSI (poboczne) &
+    Autoenkoder / CsiNet --- odtworzenie literatury \\
+    L2 predykcja / MCS (rozszerzenie) &
+    GRU/MLP: miara LLR + poziom RX + ACK/NACK $\rightarrow$ MCS vs.\ OLLA/SALAD \\
     \bottomrule
   \end{tabular}%
   }
   \vspace{0.2em}
-  \scriptsize Inspiracja literaturą: Cammerer et al.; Guo et al. --- \emph{tylko} powyższe cztery moduły.
+  \scriptsize Rdzeń: NRX + sterownik; rozszerzenia i kompresja --- według czasu i wyników etapu 1.
 \end{frame}
 
 %----------------------------------------------------------------------
-\begin{frame}{Wkład własny}
-  \small
+\begin{frame}{Co już zrobiono? (literatura i SRK)}
+  \tiny
   \begin{columns}[T]
-    \column{0.62\textwidth}
-    \begin{block}{85\% --- uczenie maszynowe}
+    \column{0.5\textwidth}
+    \structure{Przełączanie i głębokość (skrót)}
+    \begin{itemize}
+      \item \textbf{2509.18574}: learnable decider NRX vs LMMSE (per RG); oba łańcuchy.
+      \item \textbf{2605.26157}: detect-and-rollback --- równoległy DeepRx i MMSE.
+      \item \textbf{2505.15570}: OOD w NRX; TR 38.843 --- fallback AI $\rightarrow$ klasyczny.
+      \item \textbf{Wiesmayr '24}: multi-loss, $N_{it}$ ręcznie; brak decyzji co slot.
+      \item \textbf{JSAC '22} DyNN / LISTA: early exit --- detektory proste, nie slot 5G NR.
+    \end{itemize}
+    \structure{SRK / kontekst}
+    \begin{itemize}
+      \item NRX TRT, stała głębokość; \texttt{rfsim} na x86.
+    \end{itemize}
+    \column{0.5\textwidth}
+    \structure{Luka (wkład własny)}
+    \scriptsize
+    \begin{itemize}
+      \item Jedna skala $0\ldots N$: fallback bez \textbf{równoległego} liczenia dwóch odbiorników.
+      \item Adaptacja głębokości \textbf{co slot} dla odbiornika slotu 5G NR (CGNN).
+      \item Brak ewaluacji Pareto BLER--obliczenia + latencji p99 w OAI.
+      \item Wpływ zmiennego RX na OLLA/HARQ i eksport do stosu protokołów.
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+%----------------------------------------------------------------------
+\begin{frame}{Wkład własny --- zakres}
+  \footnotesize
+  \begin{columns}[T]
+    \column{0.58\textwidth}
+    \begin{block}{85\% --- ML (rdzeń)}
       \begin{itemize}
-        \item dobór i ulepszanie architektur pod zadania (L1/L2);
-        \item kompromis \textbf{jakość -- złożoność -- latencja}, generalizacja;
-        \item kwantyzacja (PTQ, QAT), pruning, destylacja, NAS (przeszukiwanie architektur) pod budżet slotu.
+        \item Sterownik pewności: poziomy $0\ldots N$, early exit, fallback LMMSE.
+        \item Pareto BLER vs średnia iteracja / p99 latencji; scenariusze OOD.
+        \item Rozszerzenia: wpływ na OLLA/NN-LA (miara LLR); HARQ po kalibracji.
+        \item Kompresja CSI --- pobocznie.
       \end{itemize}
     \end{block}
-    \begin{block}{15\% --- integracja i system}
+    \begin{block}{15\% --- OAI non-RT}
       \begin{itemize}
-        \item wszycie \textbf{wszystkich} modułów (Neural RX, CSI, MCS) w OAI (ONNX);
-        \item wpływ \textbf{każdego} modułu osobno oraz \textbf{współdziałania} w jednym stosie;
-        \item ewaluacja \textbf{end-to-end} wpływu na cały system sieci.
+        \item \texttt{nr-ulsim}, SRK \texttt{rfsim}: NRX o zmiennej głębokości, ONNX/TRT.
       \end{itemize}
     \end{block}
-    \column{0.38\textwidth}
+    \column{0.42\textwidth}
     \centering
     \begin{tikzpicture}
       \fill[red!65] (0,0) rectangle (3.825,0.35);
       \fill[gray!45] (0,0.45) rectangle (0.675,0.8);
-      \node[font=\tiny, anchor=west] at (0,-0.25) {0\%};
       \node[font=\tiny] at (1.9125,0.17) {85\% ML};
-      \node[font=\tiny] at (0.3375,0.62) {15\% OAI};
-      \node[font=\tiny, anchor=east] at (4.5,-0.25) {100\%};
+      \node[font=\tiny] at (0.3375,0.62) {15\% OAI/SRK};
     \end{tikzpicture}
-    \vspace{0.5em}
+    \vspace{0.35em}
     \begin{alertblock}{Nowość}
-      \scriptsize Porównanie modułów \emph{osobno i łącznie} w OAI --- nie tylko offline BLER/NMSE w Sionnie.
+      \scriptsize \textbf{Adaptacyjny koszt obliczeń} NRX 5G NR (pewność co slot, poziom $0$ = LMMSE) --- ewaluacja w Sionnie i OAI non-RT.
     \end{alertblock}
   \end{columns}
 \end{frame}
 
 %----------------------------------------------------------------------
-\begin{frame}{Wizja środowiska badawczego}
-  \small
-  \begin{columns}[T]
-    \column{0.5\textwidth}
-    \structure{Narzędzia i stos}
-    \begin{itemize}
-      \item \textbf{Sionna PHY/SYS} --- trening, BLER/NMSE, wiele UE (SYS).
-      \item \textbf{OpenAirInterface} --- walidacja referencyjna (tryby: unit PHY, RFsim, L2 nFAPI).
-      \item PyTorch $\rightarrow$ \textbf{ONNX} $\rightarrow$ TensorRT / ONNX Runtime.
-    \end{itemize}
-    \structure{Obliczenia}
-    \begin{itemize}
-      \item \textbf{PLGrid / Cyfronet AGH} --- trening GPU, długie symulacje.
-    \end{itemize}
-    \column{0.5\textwidth}
-    \structure{Dane (zbiory)}
-    \begin{itemize}
-      \item Brak jednego gotowego zbioru dla całego problemu --- \textbf{dane syntetyczne} z pipeline'u symulacji.
-      \item Kanały: TDL/CDL/UMi (Sionna), modele AWGN/Rayleigh/TDL w OAI.
-      \item Pary wejście--wyjście pod trening: próbki IQ / CSI / etykiety MCS z generatora scenariuszy 3GPP.
-    \end{itemize}
-  \end{columns}
+\begin{frame}{Ścieżka badawcza}
+  \centering
+  \scriptsize
+  \begin{tikzpicture}[
+    node distance=0.35cm and 0.4cm,
+    stepbox/.style={draw, rounded corners, align=center, text width=2.45cm, minimum height=1.85cm, inner sep=3pt, font=\scriptsize},
+    flow/.style={-{Stealth}, thick},
+  ]
+    \node[stepbox, fill=blue!10] (s1) {\textbf{1. Sionna PHY}\\[0.2em]NRX multi-loss,\\cechy pewności, sterownik\\\textit{\tiny wynik: Pareto + ONNX}};
+    \node[stepbox, fill=blue!10, right=of s1] (s2) {\textbf{2. Sionna SYS}\\[0.2em]OOD, BLER;\\opcj.\ wpływ OLLA\\\textit{\tiny wynik: scenariusze}};
+    \node[stepbox, fill=green!10, right=of s2] (s3) {\textbf{3. OAI L1}\\[0.2em]\texttt{nr-ulsim},\\latencja TRT, BLER\\\textit{\tiny wynik: p50/p99}};
+    \node[stepbox, fill=orange!15, right=of s3] (s4) {\textbf{4. SRK rfsim}\\[0.2em]E2E non-RT,\\zmienna głębokość\\\textit{\tiny wynik: stos OAI}};
+    \draw[flow] (s1) -- (s2) -- (s3) -- (s4);
+    \node[font=\tiny, below=0.45cm of s1] {kanały: 3GPP + ray tracing};
+  \end{tikzpicture}
+  \vspace{0.15em}
+  {\tiny Rdzeń: etapy 1--3\quad|\quad Rozszerzenia L2/LA --- po etapie 1\quad|\quad \emph{Moduł i sposób weryfikacji}.}
 \end{frame}
 
 %----------------------------------------------------------------------
-\begin{frame}{NVIDIA Sionna PHY i SYS}
+\begin{frame}{Sionna: RT, PHY, SYS}
+  \small
   \begin{columns}[T]
-    \column{0.5\textwidth}
-    \structure{Sionna PHY (link-level)}
+    \column{0.42\textwidth}
+    \includegraphics[width=\linewidth]{imgs/sionna-all-libraries.png}
+    \column{0.58\textwidth}
     \begin{itemize}
-      \item łańcuch 5G NR PUSCH, CDL/TDL/UMi;
-      \item trening end-to-end (GPU, TensorFlow/PyTorch);
-      \item BLER/BER vs.\ SNR, Neural Receiver.
+      \item \textbf{PHY} --- link-level: PUSCH, NRX, BLER; siatka OFDM, kanały 3GPP.
+      \item \textbf{SYS} --- wiele UE, abstrakcja PHY, scheduling, ILLA/OLLA, throughput.
+      \item \textbf{RT} --- ray tracing, kanały site-specific; eksport CIR $\rightarrow$ emulator w SRK.
     \end{itemize}
-    \vspace{0.4em}
-    \structure{Zakres w pracy}
-    \begin{itemize}
-      \item Trening / BLER: \textbf{Sionna PHY} + OAI \texttt{nr-ulsim} (PUSCH);
-      \item L2 / wiele UE: \textbf{Sionna SYS} + OAI \textbf{L2 nFAPI} (skalowalność).
-    \end{itemize}
-    \column{0.5\textwidth}
-    \structure{Sionna SYS (system-level)}
-    \begin{itemize}
-      \item wiele użytkowników, abstrakcja PHY;
-      \item ILLA/OLLA gotowe w symulatorze;
-      \item throughput, cross-layer (CSI $\rightarrow$ MCS).
-    \end{itemize}
+    \vspace{0.3em}
+    \includegraphics[width=0.92\linewidth]{{imgs/phy_encoder_decoder.png}}
+    \scriptsize Łańcuch referencyjny (encoder $\rightarrow$ kanał $\rightarrow$ demapper) w Sionna PHY.
   \end{columns}
 \end{frame}
 
-%----------------------------------------------------------------------
-\begin{frame}{OpenAirInterface --- L1 (Neural Receiver)}
-  \small
+\begin{frame}{Sionna PHY --- siatka zasobów}
+  \includegraphics[width=0.88\textwidth]{{imgs/OFDM Resource Grid and Stream Management.png}}
+  \vspace{0.2em}
+  \scriptsize SIMO: TX grid $\rightarrow$ kanał CDL $\rightarrow$ LS + LMMSE + demapper + LDPC (baseline dla NRX).
+\end{frame}
+
+\begin{frame}{Sionna RT --- generacja kanału}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \fitimg{\linewidth}{0.68\textheight}{{imgs/Setting up the Ray Tracer.png}}
+    \column{0.5\textwidth}
+    \fitimg{\linewidth}{0.68\textheight}{{imgs/Channel generation via Sionna RT.png}}
+  \end{columns}
+  \scriptsize Sceny 3D $\rightarrow$ CIR $\rightarrow$ emulator kanału na próbkach IQ w stosie OAI.
+\end{frame}
+
+\begin{frame}{Sionna SYS --- L2 i adaptacja łącza}
   \begin{columns}[T]
     \column{0.52\textwidth}
-    \structure{Faza startowa: \texttt{nr-ulsim} / \texttt{nr-dlsim}}
-    \begin{itemize}
-      \item Izolowany symulator PHY (bez MAC/RRC/core).
-      \item Kanał wbudowany: AWGN, TDL-A/B/C\ldots
-      \item Podmiana bloku w \texttt{openair1/PHY/} $\rightarrow$ inferencja ONNX.
-      \item Szybkie krzywe \textbf{BER/BLER vs.\ SNR} (standard dla Neural RX).
-    \end{itemize}
+    \fitimg{\linewidth}{0.72\textheight}{{imgs/Physical Layer Abstraction.png}}
     \column{0.48\textwidth}
-    \structure{Później: RFsimulator}
-    \begin{itemize}
-      \item Pełny stos gNB + \texttt{nrUE}, IQ po sieci (TCP), bez SDR.
-      \item Kanał i szum w locie --- test \textbf{zintegrowany} (L1 $\rightarrow$ ping/iperf).
-      \item Cięższy obliczeniowo; zwykle \textbf{1--2 UE}, nie dziesiątki.
-    \end{itemize}
+    \fitimg{\linewidth}{0.72\textheight}{{imgs/System-Level Simulations.png}}
+    \vspace{0.2em}
+    \scriptsize Abstrakcja PHY (BLER tables, SINR) $\rightarrow$ scheduling + link adaptation; wiele UE.
   \end{columns}
-  \vspace{0.3em}
-  \scriptsize Trening modeli: Sionna PHY; walidacja w OAI --- najpierw \texttt{nr-ulsim}, potem RFsim.
 \end{frame}
 
 %----------------------------------------------------------------------
-\begin{frame}{OpenAirInterface --- L2 i wiele UE (CSI)}
+\begin{frame}{OpenAirInterface --- warstwa L2}
   \small
   \begin{columns}[T]
-    \column{0.52\textwidth}
+    \column{0.55\textwidth}
+    \IfFileExists{imgs/oai_github.png}{%
+      \includegraphics[width=\linewidth]{imgs/oai_github.png}%
+    }{}
+    \column{0.45\textwidth}
     \structure{L2 nFAPI Simulator}
     \begin{itemize}
-      \item Brak próbek IQ (L1 pominięte); styk MAC--PHY przez nFAPI.
-      \item \textbf{Dziesiątki/setki UE} na jednej maszynie.
-      \item CSI: wstrzyknięcie raportów (np.\ \texttt{nfapi\_nr\_csi\_report\_t}) + wpływ na scheduler MAC.
+      \item Styk MAC--PHY bez IQ; \textbf{dziesiątki UE}.
+      \item Wstrzyknięcie \texttt{nfapi\_nr\_csi\_report\_t} (skompresowana/przewidziana CSI).
+      \item Test schedulera MAC + LA.
     \end{itemize}
-    \column{0.48\textwidth}
-    \structure{RFsimulator, wiele \texttt{nrUE}}
+    \structure{SRK / OAI MAC}
     \begin{itemize}
-      \item Prawdziwa estymacja CSI-RS na L1 $\rightarrow$ L2.
-      \item Realistyczne, ale L1 zasobożerne; często \textbf{3--5 UE} bez real-time.
+      \item Wtyczki: OAI-LA, OLLA, SALAD (Advanced OLLA).
+      \item Miejsce na \textbf{własny predyktor MCS} (NN).
     \end{itemize}
   \end{columns}
-  \vspace{0.3em}
-  \scriptsize Kompresja/dekompresja CSI: najpierw L1 (1--2 UE, RFsim), skalowalność LA --- L2 nFAPI + symulowane raporty.
 \end{frame}
 
-%----------------------------------------------------------------------
-\begin{frame}{Workflow integracji OAI (3 fazy)}
+\begin{frame}{OpenAirInterface L1 --- tryby i rodzaj danych}
+  \tiny
+  \renewcommand{\arraystretch}{1.15}
+  \begin{tabular}{@{}p{2.4cm}p{3.2cm}p{4.2cm}p{3.8cm}@{}}
+    \toprule
+    \textbf{Tryb} & \textbf{Próbki / dane} & \textbf{Stos} & \textbf{Typowe pytanie} \\
+    \midrule
+    \texttt{nr-ulsim} & Grid freq., wbud. kanał & Sam PHY (unit test) & BLER/BER vs SNR, ONNX NRX \\
+    RFsim (OAI) & IQ czasowe (TCP) & gNB+\texttt{nrUE} & Integracja, ping/iperf \\
+    SRK \texttt{rfsim} & IQ + plugin CIR CUDA & Pełny 5G + TRT NRX & Non-RT E2E, iperf3 \\
+    L2 nFAPI & Raporty CSI (bez IQ) & MAC, scheduler & 10+ UE, LA \\
+    USRP OTA & RF hard real-time & Jak SRK docelowo & \textbf{Poza zakresem} (brak USRP) \\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{Moduł i sposób weryfikacji}
   \small
-  \begin{enumerate}
-    \item \textbf{L1 Neural RX:} trening (Sionna) $\rightarrow$ ONNX $\rightarrow$ \texttt{nr-ulsim} (BLER/BER) $\rightarrow$ RFsim (1--2 UE, integracja).
-    \item \textbf{CSI (kompresja):} RFsim, enkoder UE + dekoder gNB na L1; raport trafia do MAC przez nFAPI.
-    \item \textbf{Skalowalność L2:} L2 nFAPI --- symulacja algorytmu kompresji/predykcji i test schedulera / LA dla \textbf{10+ UE} (bez pełnego L1 na każde UE).
-  \end{enumerate}
-  \vspace{0.4em}
-  \structure{Obliczenia:} PLGrid / Cyfronet AGH (trening, Sionna, ciężkie symulacje OAI).
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    \textbf{Moduł} & \textbf{Ścieżka walidacji} \\
+    \midrule
+    NRX multi-loss (CGNN) & Sionna PHY: BLER vs $N_{it}$, odczyty po iteracji \\
+    Sterownik pewności & Sionna PHY $\rightarrow$ Pareto BLER--iteracje; progi / MLP \\
+    Fallback LMMSE (poziom 0) & Sionna SYS (OOD) $\rightarrow$ \texttt{nr-ulsim} $\rightarrow$ SRK rfsim \\
+    Latencja ONNX/TRT & PyTorch $\rightarrow$ TRT na GPU; p50/p99 per poziom \\
+    MCS / LA (rozszerzenie) & Sionna SYS vs OLLA/SALAD $\rightarrow$ plugin MAC \\
+    Kompresja CSI (poboczne) & Sionna PHY/SYS (NMSE) $\rightarrow$ nFAPI \\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.5em}
+  \scriptsize Ustalenie wersji narzędzi i trybów symulacji --- do \textbf{stycznia 2027}.
 \end{frame}
 
-%----------------------------------------------------------------------
-\begin{frame}{OpenAirInterface --- repo}
+\begin{frame}{Sionna Research Kit --- czas rzeczywisty a nasze środowisko}
+  \small
   \begin{columns}[T]
-    \column{0.48\textwidth}
-    \IfFileExists{imgs/oai_github.png}{%
-      \includegraphics[width=\textwidth]{imgs/oai_github.png}%
-    }{%
-      \fbox{\parbox[c][0.22\textheight][c]{\textwidth}{\centering\scriptsize \url{github.com/OPENAIRINTERFACE/openairinterface5g}}}%
-    }
-    \column{0.52\textwidth}
-    \small
+    \column{0.5\textwidth}
+    \structure{SRK (czas rzeczywisty)}
+    \fitimg{\linewidth}{0.38\textheight}{imgs/srk_system_overview.png}
+    \scriptsize
     \begin{itemize}
-      \item ONNX: Neural RX, autoenkoder CSI, predyktor MCS (docelowo wszystkie moduły).
-      \item Ewaluacja: moduł po module $\rightarrow$ konfiguracja \textbf{pełna} (cross-layer).
-      \item Różne \textbf{tryby OAI} do różnych pytań (PHY unit test vs.\ MAC skala).
+      \item DGX Spark + USRP + modem COTS (OTA/kabel).
+      \item NRX/demapper TensorRT, LDPC na GPU; SALAD, emulator CIR.
     \end{itemize}
+    \column{0.5\textwidth}
+    \structure{U nas: non-RT}
+    \scriptsize
+    \begin{itemize}
+      \item Brak DGX/USRP/modemu; OTA wymaga zgody na pasmo.
+      \item \texttt{nr-ulsim} + SRK \texttt{rfsim} na x86 --- ten sam stos OAI.
+      \item Powtarzalność i debug; latencja ONNX/TRT mierzona osobno ($\sim$1\,ms jako budżet).
+    \end{itemize}
+    \vspace{0.3em}
+    {\scriptsize Czas rzeczywisty nie jest celem pracy --- jakość modeli i koszt obliczeniowy.}
   \end{columns}
 \end{frame}
 
@@ -438,23 +701,21 @@
         \item \textbf{PTQ} --- \emph{post-training quantization} (kwantyzacja \textbf{po} treningu; kalibracja skal na danych reprezentatywnych).
         \item \textbf{QAT} --- \emph{quantization-aware training} (trening z symulacją niskiej precyzji; lepsza jakość INT8 niż sama PTQ).
       \end{itemize}
-    \item \textbf{NAS} --- \emph{neural architecture search} (przeszukiwanie architektur pod budżet latencji); redukcja głębokości (multi-loss, mniej iteracji CGNN).
+    \item \textbf{Adaptacyjna głębokość} (rdzeń): sterownik pewności wybiera $N_{it}\in\{0,\ldots,N\}$ --- główna redukcja kosztu obok kwantyzacji; NAS --- opcjonalnie.
     \item Pipeline: PyTorch $\rightarrow$ \textbf{ONNX} $\rightarrow$ TensorRT (GPU) / \textbf{ONNX Runtime} (CPU, autoenkoder CSI $\sim$18\,MB).
     \item Budżet: $T_{\mathrm{slot}} = 0{,}5$\,ms (SCS 30\,kHz); metryki p50/p99 latencji.
   \end{itemize}
 \end{frame}
 
 %----------------------------------------------------------------------
-\begin{frame}{Planowany wynik: jakość vs.\ koszt}
-  \begin{columns}[T]
-    \column{0.55\textwidth}
-    \includegraphics[width=\textwidth]{imgs/latency_result_diagram.png}
-    \column{0.45\textwidth}
-    \scriptsize
-    \textbf{Przykład z literatury} (kompresja CSI): NMSE vs.\ FLOPs, rozmiar modelu.\\[0.5em]
-    \textbf{Cel w pracy:} analogiczne wykresy dla własnych modeli --- NMSE/BLER vs.\ FLOPs \emph{i} latencja na docelowym CPU/GPU.\\[0.4em]
-    Źródło ilustracji: Guo et al., \emph{Overview of DL-based CSI Feedback}.
-  \end{columns}
+\begin{frame}{Planowany wynik}
+  \small
+  \begin{itemize}
+    \item \textbf{Wykres 1:} front Pareto BLER vs średnia liczba iteracji NRX (stała głębokość vs adaptacja; baselines z literatury).
+    \item \textbf{Wykres 2:} AUROC i kalibracja miary pewności vs SINR / decider pilotowy (2509.18574).
+    \item \textbf{Wykres 3:} BLER i koszt obliczeń w scenariuszach OOD (fallback poziom $0$ vs detect-and-rollback).
+    \item \textbf{Opcjonalnie:} zbieżność OLLA przy zmiennej głębokości; tabela ablacji cech pewności.
+  \end{itemize}
 \end{frame}
 
 %----------------------------------------------------------------------
@@ -462,45 +723,126 @@
   \small
   \begin{itemize}
     \item \textbf{Do stycznia 2027} --- \alert{decyzja o środowiskach testowych}:
-      wersje \textbf{Sionna PHY/SYS}, gałąź/commit \textbf{OAI}, konkretne tryby (\texttt{nr-ulsim}/\texttt{nr-dlsim}, RFsim, L2 nFAPI), konfiguracja PLGrid.
+      Sionna 2.x (PHY/SYS/RT), commit \textbf{SRK/OAI}, tryby (\texttt{nr-ulsim}, rfsim, L2 nFAPI); test SRK lokalnie; PLGrid do treningu.
     \item \textbf{I--II 2027} --- implementacja i trening modułów (L1, potem L2); optymalizacja inferencji; eksperymenty jakość vs.\ koszt.
     \item \textbf{II--III 2027} --- integracja ONNX w OAI (fazy 1--3); ewaluacja cross-layer; dopracowanie wyników.
     \item \textbf{IV 2027} --- pisanie pracy, obrona.
   \end{itemize}
-  \vspace{0.3em}
-  \scriptsize Harmonogram zależy od postępu integracji OAI; rdzeń ML może być zamknięty wcześniej w Sionnie.
 \end{frame}
 
 %----------------------------------------------------------------------
 \begin{frame}{Ocena ryzyka}
-  \small
-  \structure{Ogólna ocena: \textbf{niskie ryzyko} ukończenia pracy z sensownym wynikiem naukowym.}
-  \begin{itemize}
-    \item \textbf{Integracja OAI} --- największa niepewność (czas, debug stosu). \textbf{Plan B}: pełna ewaluacja w \textbf{Sionnie} (prostsze, wystarczające do tezy ML).
-    \item \textbf{Odtworzenie wyników z paperów} --- realistyczne; baza do porównań architektur.
-    \item \textbf{Własny improvement} (architektura, latencja) --- cel badawczy; \emph{może} nie dać zysku w każdym module --- wtedy wkład = rzetelna analiza kompromisów + integracja/system.
-  \end{itemize}
+  \scriptsize
+  Każdy etap daje samodzielny wynik --- niepowodzenie późniejszego etapu nie przekreśla wcześniejszych.
+  \vspace{0.35em}
+  \renewcommand{\arraystretch}{1.12}
+  \begin{tabular}{@{}p{3.6cm}p{1.1cm}p{5.5cm}@{}}
+    \toprule
+    \textbf{Ryzyko} & \textbf{Ocena} & \textbf{Plan awaryjny} \\
+    \midrule
+    Integracja OAI/SRK (Docker, SCTP, miara L1$\rightarrow$MAC) & średnie & Ewaluacja w Sionna SYS; z OAI: \texttt{nr-ulsim} \\
+    Odtworzenie NRX (publiczny \texttt{neural\_rx}) & niskie & Tutoriale Sionny 2.x, znane krzywe BLER \\
+    Pewność słabo przewiduje sukces TB & średnie & Więcej cech / MLP; wynik: stała mniejsza $N_{it}$ i Pareto w Sionnie \\
+    Ograniczone zasoby lokalne & niskie & Trening na PLGrid; inferencja na GPU w labie \\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.35em}
+  {\scriptsize Minimalny wynik: sterownik + front Pareto BLER--obliczenia w Sionnie; OAI/SRK podnosi wartość integracji.}
 \end{frame}
 
 %----------------------------------------------------------------------
 \begin{frame}{Podsumowanie}
   \begin{enumerate}
-    \item \textbf{L1} --- Neural Receiver (Sionna PHY).
-    \item \textbf{L2} --- kompresja CSI, predykcja CSI, wybór MCS (Sionna SYS).
-    \item Architektury z literatury $\rightarrow$ \textbf{ulepszenia} i wykresy jakość/koszt/latencja.
-    \item Ścieżka: Sionna $\rightarrow$ optymalizacja $\rightarrow$ OAI (3 fazy: \texttt{nr-ulsim} / RFsim / L2 nFAPI).
+    \item \textbf{Rdzeń:} adaptacyjny koszt obliczeń NRX (poziomy $0\ldots N$, pewność co slot) z bezpiecznym fallbackiem LMMSE.
+    \item Front Pareto BLER--iteracje/latencja; porównanie ze stałą głębokością i baselines z literatury (learnable decider, detect-and-rollback).
+    \item Sionna PHY/SYS jako laboratorium; OAI \texttt{nr-ulsim} i SRK \texttt{rfsim} --- non-RT, pomiar ONNX/TRT.
+    \item Rozszerzenia: wpływ na OLLA/NN-LA i HARQ; kompresja CSI --- pobocznie.
   \end{enumerate}
 \end{frame}
 
 %----------------------------------------------------------------------
-\begin{frame}[allowframebreaks]{Bibliografia (wybór)}
-  \footnotesize
+\begin{frame}[allowframebreaks]{Bibliografia}
+  \tiny
+  \structure{Neural Receiver (L1)}
   \begin{itemize}
-    \item S. Cammerer et al., \emph{A Neural Receiver for 5G NR Multi-user MIMO}, arXiv:2312.02601.
-    \item R. Wiesmayr et al., \emph{Design of a Standard-Compliant Real-Time Neural Receiver for 5G NR}, arXiv:2409.02912.
-    \item J. Guo et al., \emph{Overview of Deep Learning-based CSI Feedback in Massive MIMO Systems}, arXiv:2206.14383.
-    \item Raport planu badawczego (Sionna PHY/SYS, OAI, eksperymenty E1--E10).
-    \item 3GPP TR 38.843 --- AI/ML for NR air interface.
+    \item S. Cammerer et al., \emph{A Neural Receiver for 5G NR Multi-user MIMO}, arXiv:2312.02601, 2023.
+    \item R. Wiesmayr et al., \emph{Design of a Standard-Compliant Real-Time Neural Receiver for 5G NR}, arXiv:2409.02912, 2024.
+    \item \emph{Site-Specific Finetuning of Neural Receivers with Real-World 5G NR Measurements}, arXiv:2603.09644.
+    \item \emph{How Critical is Site-Specific RAN Optimization? 5G Open-RAN Uplink…}, arXiv:2410.19565.
+    \item \emph{Adapting to Reality: OTA Validation of AI-Based Receivers…}, arXiv:2408.04182.
+    \item \emph{Novel Deep Neural OFDM Receiver Architectures for LLR Estimation}, arXiv:2503.20500.
+    \item \emph{EqDeepRx: Learning a Scalable and Interference Mitigating MIMO Receiver}, arXiv:2602.11834.
+    \item \emph{A Universal Neural Receiver that Learns at the Speed of Wireless}, arXiv:2602.15458.
+    \item B. Fesl, F. Capar, \emph{recurSIC: Lightweight Learning-Based MIMO Detection}, arXiv:2601.16586.
+    \item \emph{Neural Augmentation of MIMO-OFDM Receivers for Universal LLR Reconstruction}, arXiv:2606.29345.
+    \item \emph{Uncertainty-Aware Neural MIMO Receivers via Modular Bayesian DL}, arXiv:2302.02436; IEEE TVT, 2025.
+    \item \emph{Data-Driven Joint Optimization of CE and Detection for OFDM Receivers}, IEEE ISCC 2025.
+    \item \emph{Deep Log-Likelihood Ratio Quantization}, EUSIPCO 2019.
+    \item SoftBank Corp., \emph{Higher 5G Uplink Throughput with a Transformer Neural Receiver}, 2026.
+  \end{itemize}
+  \structure{Przełączanie odbiorników i adaptacyjna głębokość}
+  \begin{itemize}
+    \item \emph{Hybrid Neural/Traditional OFDM Receiver with Learnable Decider}, arXiv:2509.18574, 2025.
+    \item M. Elnashar et al., \emph{A Detect-and-Rollback Framework for Safe Neural Receivers}, arXiv:2605.26157, 2026.
+    \item \emph{Bounded Neural Receiver with Exact Classical Fallback}, IEEE OJCOMS, 2026.
+    \item \emph{Out-of-Distribution Detection in Neural Network Receivers for 5G}, arXiv:2505.15570, 2025.
+    \item \emph{Adaptive Multi-Scale Hybrid Receiver Switching}, ICCES, 2026.
+    \item \emph{MEAN: Mixture-of-Experts Adaptive Neural Receiver}, ACM, 10.1145/3765519.
+    \item S. Zhang et al., \emph{Dynamic Neural Network for MIMO Detection}, IEEE JSAC, 2022 (CD/PD-IDetNet).
+    \item \emph{Algorithm Unrolling with Adaptive Depth for Sparse Recovery}, arXiv:2010.15376.
+    \item \emph{Diff-Rx: Differentiable Receiver with Early Termination}, arXiv:2609.25923.
+    \item \emph{SWAN-Rx: Early Stopping for Neural Receivers}, arXiv:2611.20058.
+    \item \emph{Machine Learning-based Early Termination for LDPC Decoding}, 2025.
+    \item \emph{Neural Network Decodability Forecasting for Wireless Receivers}, ISWCS, 2021.
+    \item \emph{Modular Hypernetworks for Adaptive Depth in Receivers}, arXiv:2408.11920.
+    \item 3GPP TR 38.843 (Rel-19): AI/ML life cycle, fallback i monitoring.
+  \end{itemize}
+  \structure{Link adaptation i abstrakcja PHY}
+  \begin{itemize}
+    \item Wiesmayr et al., \emph{SALAD: Self-Adaptive Link Adaptation}, arXiv:2510.05784, 2025.
+    \item \emph{Bit-Metric Decoding Rate in MU-MIMO Systems: Applications}, arXiv:2203.06273; IEEE TWC, 2022.
+    \item \emph{Vector Similarity Search-Based MCS Selection in Massive MU-MIMO-OFDM}, IEEE TWC, 2026.
+    \item \emph{Robust MCS Selection Utilizing Uncertainty of Channel Prediction NNs}, IEEE WCL, 2024.
+    \item \emph{Generalization in RL for Radio Access Networks}, arXiv:2507.06602, 2025.
+    \item \emph{Practical Policy Distillation for RL in RAN}, arXiv:2511.06563, 2025.
+    \item \emph{Leveraging AI Agents for Autonomous Networks…}, arXiv:2509.08312, 2025.
+    \item \emph{RL and Dynamic Modulation in 5G NR PDSCH}, IEEE WoWMoM 2025.
+    \item \emph{Recent Advances in Data-driven Intelligent Control for Wireless Communication: A Survey}, arXiv:2408.02943.
+    \item \emph{NR Physical Layer Abstraction for System-Level Simulations of 5G Networks}, arXiv:2001.10309.
+    \item \emph{Efficient PHY Layer Abstraction under Imperfect Channel Estimation}, arXiv:2205.10897.
+    \item P. Raschke, F. Kaltenberger, \emph{MI at Bit Level for Link Abstraction in LTE with IR H-ARQ}, EURECOM.
+    \item NVIDIA, \emph{Maximize Spectral Efficiency with AI-Native RAN and AI Aerial}, blog, 2025.
+  \end{itemize}
+  \structure{CSI: kompresja i predykcja}
+  \begin{itemize}
+    \item J. Guo et al., \emph{Overview of DL-based CSI Feedback in Massive MIMO}, arXiv:2206.14383, 2022.
+    \item 3GPP TR 38.843 (Rel-18/19).
+    \item \emph{Demonstrating Interoperable CSI Feedback Compression with ML}, arXiv:2506.21796.
+    \item \emph{Performance Evaluation of AI-based CSI Feedback (M-CsiNet)}, Phys. Commun., 2025.
+    \item \emph{CSI Compression using Channel Charting}, arXiv:2501.01431.
+    \item \emph{Precoding-oriented Massive MIMO CSI Feedback Design}, arXiv:2302.11526.
+    \item \emph{Learned Precoding-Oriented CSI Feedback in Multi-Cell MU-MIMO}, IEEE TWC, 2025.
+    \item \emph{Generative Decoding of Compressed CSI for MIMO Precoding}, arXiv:2511.07783.
+    \item \emph{Generative Diffusion Model-based Compression of MIMO CSI}, arXiv:2503.03753.
+    \item \emph{DL for CSI Feedback: One-Sided and Joint Multi-Module Learning}, arXiv:2405.05522.
+    \item \emph{Joint CSI Compression and Prediction for Beyond-5G}, IEEE GLOBECOM 2023.
+    \item \emph{Joint Prediction and Compression for High-speed CSI Feedback}, IEEE VTC 2025-Fall.
+    \item \emph{CSI Prediction Frameworks for Enhanced 5G Link Adaptation}, arXiv:2511.20160.
+    \item \emph{DL-Based CSI Prediction for Channel Aging in TDD 5G}, arXiv:2510.24400.
+    \item ZTE Communications, \emph{Native Intelligence at the Physical Layer (STPNet)}, 2025.
+  \end{itemize}
+  \structure{Integracja AI i platformy}
+  \begin{itemize}
+    \item P. Kela et al., \emph{Combining Improvements in Uplink AI-RAN}, arXiv:2610.05936, 2026.
+    \item \emph{Sim2Field: End-to-End Development of AI RANs for 6G}, arXiv:2509.23528.
+    \item \emph{Data Augmentation for RF ML: Bridging the Simulation-to-Real Gap}, IEEE PIMRC 2025.
+    \item \emph{LWM-TF: A Wireless Foundation Model on 5G NR Resource Grids}, arXiv:2610.21013.
+    \item \emph{AI/ML Life Cycle Management for Interoperable AI Native RAN}, arXiv:2507.18538.
+    \item AI-RAN Alliance WG1, \emph{State-of-the-Art AI/ML for RAN Performance}, whitepaper.
+    \item NVIDIA, \emph{Sionna Research Kit}, dokumentacja v1.3.3, 2026.
+    \item NVIDIA, \emph{Powering AI-Native 6G Research with the Sionna Research Kit}, blog.
+    \item NVIDIA / OAI, \emph{A GPU-Accelerated Research Platform for AI-RAN}, workshop, 2025.
+    \item Raport planu badawczego (AGH).
   \end{itemize}
 \end{frame}
 

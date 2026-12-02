@@ -813,7 +813,7 @@ rg_mapper = ResourceGridMapper(rg)
 tdl = TDL(model="A", delay_spread=30e-9, carrier_frequency=3.5e9)
 ofdm_ch = OFDMChannel(tdl, rg, add_awgn=True, normalize_channel=True, return_channel=True)
 
-stream_mgmt = StreamManagement([[0]], 1)
+stream_mgmt = StreamManagement(np.ones([1, 1], int), 1)
 ch_est = LSChannelEstimator(rg, interpolation_type="nn")
 equalizer = LMMSEEqualizer(rg, stream_mgmt)
 
