@@ -1,0 +1,58 @@
+\section{Thesis contribution}
+
+\begin{frame}{Core idea A (recommended)}
+  \small
+  \textbf{Adaptive-compute CGNN NRX:} levels $0\ldots N$ where $0=$ classical LMMSE$\rightarrow$LLR; $1\ldots N=$ CGNN iterations (multi-loss readouts).
+  \vspace{0.3em}
+  \scriptsize
+  \begin{itemize}
+    \item \textbf{Controller} per slot: $|LLR|$, entropy, $\Delta$LLR between iterations; optional LDPC syndrome after few BP iters; thresholds or small MLP.
+    \item \textbf{Oracle study:} min $k$ s.t.\ TB decodes vs SNR, Doppler, delay spread, MCS --- upper bound on savings.
+    \item \textbf{Baselines:} fixed $N_{it}$ (Wiesmayr), Obeed binary decider, Elnashar parallel rollback (simulate cost).
+    \item \textbf{Metrics:} TBLER vs mean/p99 iterations; energy per decoded bit (FLOPs/latency model).
+  \end{itemize}
+  \gloss{Multi-loss: train BCE on each iteration's LLR readout so any depth is usable.}
+\end{frame}
+
+\begin{frame}{Extensions B--D}
+  \scriptsize
+  \textbf{B (OPEN in literature):} depth-conditioned BLER tables / BMDR $\rightarrow$ Sionna SYS; SALAD with $\mathrm{BLER}(u,\tilde\gamma,b,d)$ or marginalise over depth policy.
+  \vspace{0.25em}
+  \textbf{C (PARTLY covered):} allocate iterations across UEs in one slot under latency budget (knapsack on predicted marginal TBLER gain; latency from Wiesmayr/neural\_rx).
+  \vspace{0.25em}
+  \textbf{D (supporting):} per-iteration LLR calibration (temperature per $k$) for controller + HARQ combine across depths. Stretch: depth depends on HARQ round.
+\end{frame}
+
+\begin{frame}{Ranking (novelty $\times$ feasibility, 9 months)}
+  \scriptsize
+  \renewcommand{\arraystretch}{1.12}
+  \begin{tabular}{@{}clcc@{}}
+    \toprule
+    \textbf{Rank} & \textbf{Idea} & \textbf{Novelty} & \textbf{Feasibility (Sionna)}\\
+    \midrule
+    1 & A: per-slot early exit + LMMSE fallback + oracle depth & high & high (neural\_rx)\\
+    2 & B: depth-aware LA / PHY abstraction + SALAD variant & high & medium\\
+    3 & C: multi-UE iteration allocation under budget & medium & medium\\
+    4 & D: per-iter calibration / HARQ-aware depth & medium & lower\\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.35em}
+  \structure{Research questions}
+  \begin{enumerate}\scriptsize
+    \item Does confidence from intermediate LLRs predict TB success better than SINR / pilot decider?
+    \item Pareto: how many iterations saved at matched TBLER vs fixed depth and vs rollback?
+    \item Does level 0 protect OOD (high Doppler) without dual full receivers?
+    \item (Ext.) How does variable depth affect SALAD/OLLA convergence?
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{What to implement first (Sionna)}
+  \scriptsize
+  \begin{itemize}
+    \item Reproduce \texttt{nrx\_rt} / \texttt{nrx\_large} BLER curves; enable multi-loss readouts at inference.
+    \item Implement sequential controller + LMMSE level 0; log $(k, \mathrm{TBLER}, \mathrm{CRC})$ per slot.
+    \item OOD grid: TDL/CDL + UMi speed / delay spread sweeps (Nokia OOD paper regimes).
+    \item Port SALAD reference (NVlabs/salad) for optional SYS extension with depth tag per ACK/NACK.
+    \item OAI/SRK only after PHY story is solid: TRT per-$k$ engines + fallback hook.
+  \end{itemize}
+\end{frame}

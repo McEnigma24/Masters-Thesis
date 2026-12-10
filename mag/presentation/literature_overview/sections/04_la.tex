@@ -1,0 +1,100 @@
+\section{Link adaptation}
+
+\begin{frame}{ILLA and OLLA (classical)}
+  \scriptsize
+  \begin{columns}[T]
+    \column{0.55\textwidth}
+    \fitimg{\linewidth}{0.22\textheight}{The principles of link adaptation.png}
+    \vspace{0.15em}
+    \fitimg{\linewidth}{0.2\textheight}{Inner-Loop Link Adaptation.png}
+    \column{0.45\textwidth}
+    \textbf{ILLA:} effective SINR $\rightarrow$ largest MCS with $\mathrm{TBLER}\le\tau$ (AWGN BLER tables).
+    \textbf{OLLA:} offset $\Delta$ from ACK/NACK:
+    \begin{itemize}
+      \item NACK: $\Delta \mathrel{+}= \Delta_{\mathrm{up}}$
+      \item ACK: $\Delta \mathrel{-}= \Delta_{\mathrm{down}}$
+      \item $\Delta_{\mathrm{down}}/\Delta_{\mathrm{up}} = \tau/(1-\tau)$ (e.g.\ 10\% $\Rightarrow$ 1:9)
+    \end{itemize}
+    Sionna SYS: \texttt{OuterLoopLinkAdaptation}, \texttt{InnerLoopLinkAdaptation}.
+  \end{columns}
+  \gloss{ILLA: inner-loop link adaptation; OLLA: outer-loop LA; MCS: modulation and coding scheme index; ACK/NACK: HARQ feedback.}
+\end{frame}
+
+\begin{frame}{OAI default LA (contrast)}
+  \scriptsize
+  \begin{itemize}
+    \item \textbf{Not full OLLA:} every 50\,ms window, BLER $\leftarrow$ 0.9\,BLER + 0.1\,BLER$_{\mathrm{window}}$; MCS $\pm$1 if BLER outside [0.05, 0.15].
+    \item Initial MCS 6; retransmissions keep MCS (\texttt{nr\_adapt\_mcs\_from\_bler}).
+    \item SRK plugins: OAI-LA, simple OLLA, \textbf{advanced OLLA} (HARQ history + sigmoid-fit ILLA) --- \textbf{SALAD not shipped} in public repo.
+  \end{itemize}
+  \gloss{HARQ/IR: hybrid ARQ with incremental redundancy combining at receiver.}
+\end{frame}
+
+\begin{frame}{Evolution of LA (1/2)}
+  \scriptsize
+  \begin{itemize}
+    \item \textbf{Durán et al., IEEE Commun.\ Lett.\ 2015}: cell-level histogram of OLLA moves $\rightarrow$ better initial offset for short connections.
+    \item \textbf{Saxena et al., NetAI 2019}: contextual bandits; NN predicts P(ACK$|$context, MCS); +15--25\% vs OLLA in LTE sim.
+    \item \textbf{Ye et al., IEEE TVT 2023}: DQN LA with classified replay; robust to delayed CQI.
+    \item \textbf{Ericsson 2025--26} (2507.06602, 2511.06563): distributed RL / distillation for downlink MCS --- $\approx$10--12\% gains vs OLLA.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{SALAD: architecture (1/2)\hfill{\scriptsize\href{\axurl{2510.05784}}{paper $\nearrow$}}}
+  \scriptsize
+  \vspace{-0.2em}
+  {\tiny \href{\axurl{2510.05784}}{arXiv:2510.05784} · code: \href{https://github.com/NVlabs/salad}{github.com/NVlabs/salad}}
+  \vspace{0.2em}
+  \centering
+  \begin{tikzpicture}[node distance=0.28cm and 0.35cm, flow/.style={-{Stealth}, thick}, font=\tiny]
+    \node[block] (fb) {ACK/NACK};
+    \node[block, right=of fb] (est) {Estimate $\tilde\gamma$\\(online ML)};
+    \node[block, right=of est] (illa) {ILLA\\(BLER tables)};
+    \node[block, right=of illa] (mcs) {MCS};
+    \draw[flow] (fb) -- (est);
+    \draw[flow] (est) -- (illa) -- (mcs);
+    \node[block, below=0.35cm of est] (probe) {Probing +\\$\tau_t$ control};
+    \draw[dashed] (probe) -- (illa);
+  \end{tikzpicture}
+  \vspace{0.35em}
+  \begin{itemize}
+    \item \textbf{No NN.} Updates $\tilde\gamma$ by gradient of BCE between NACK indicator and $\mathrm{BLER}(\mathrm{MCS},\tilde\gamma,\mathrm{TBS})$, step scaled by $1/s$ (table slope).
+    \item Probing: bias score on recent ACK/NACK $\rightarrow$ occasional high $\tau^{\mathrm{probe}}$ to test higher MCS.
+  \end{itemize}
+  \gloss{SALAD: Self-Adaptive Link Adaptation; SINR: signal-to-interference-plus-noise ratio; SE: spectral efficiency.}
+\end{frame}
+
+\begin{frame}{SALAD: results \& limits (2/2)}
+  \scriptsize
+  \structure{Wiesmayr et al., arXiv:2510.05784; code: github.com/NVlabs/salad}
+  \begin{itemize}
+    \item Evaluated: OAI DL MAC + RFsim and \textbf{OTA} (NVIDIA Aerial + OAI L2, commercial UE).
+    \item Up to \textbf{15\%} higher SE vs OLLA variants; +8.8\% (10\,Mbit/s UDP) to +14.4\% ($\sim$100\,Mbit/s TCP) vs default OLLA.
+    \item Adapts $\sim$2$\times$ faster after channel surge; robust to delayed HARQ/CQI.
+  \end{itemize}
+  \structure{Limitations / thesis hook}
+  \begin{itemize}
+    \item Assumes \textbf{fixed} receiver behind AWGN BLER tables --- offset absorbs NRX mismatch.
+    \item If NRX \textbf{depth changes per slot}, $\tilde\gamma$ mixes channel and receiver non-stationarity (open problem).
+    \item SALAD on \textbf{uplink} + depth-conditioned tables: extension B.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{DeepLA and BMDR}
+  \scriptsize
+  \begin{itemize}
+    \item \textbf{DeepLA} (Kela et al., 2610.05936): SAC policy; inputs = SINR stats, RBs, streams, consecutive NACKs; output = MCS (28 classes); classical OLLA kept as guard; co-trained with EqDeepRx; $<$2\,\textmu s CPU inference.
+    \item \textbf{BMDR} (Srinath \& Hoydis, IEEE TWC 2023, arXiv:2203.06273): bit-metric decoding rate from detector LLRs replaces SINR for \textbf{nonlinear} detectors; OLLA-like offset on BMDR; template for NRX-aware abstraction.
+  \end{itemize}
+  \gloss{EESM: exponential effective SNR mapping for PHY abstraction in SYS (linear receiver assumption).}
+\end{frame}
+
+\begin{frame}{Open LA problems with variable-depth NRX}
+  \scriptsize
+  \begin{enumerate}
+    \item BLER curve $c(u,b)$, $s(u,b)$ becomes $c(u,b,d)$ --- ILLA/OLLA/SALAD need depth-aware or marginalised likelihood.
+    \item MCS chosen before decode-time depth decision --- joint or conservative MCS selection.
+    \item EESM/post-eq SINR invalid --- use BMDR, MI-from-LLR, or per-depth BLER tables (Sionna SYS extension).
+    \item Compute-aware LA (vrAIn, Nuberu): classical fixed decode cost; elastic NRX depth is new knob.
+  \end{enumerate}
+\end{frame}

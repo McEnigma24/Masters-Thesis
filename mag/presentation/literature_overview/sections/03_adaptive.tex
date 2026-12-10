@@ -1,0 +1,77 @@
+\section{Adaptive compute \& switching}
+
+\begin{frame}{Early exit (generic ML)}
+  \scriptsize
+  \begin{itemize}
+    \item \textbf{BranchyNet} (2016): side classifiers exit when entropy low --- \url{arxiv.org/abs/1709.01686}
+    \item \textbf{Adaptive Computation Time} (Graves 2016): learn halting probability per step --- \url{arxiv.org/abs/1603.08983}
+    \item \textbf{Shallow-Deep Networks} (2019): internal classifiers, ``overthinking'' --- \url{arxiv.org/abs/1810.07052}
+    \item \textbf{PonderNet} (2021): probabilistic halting with KL prior on \#steps --- \url{arxiv.org/abs/2107.05407}
+  \end{itemize}
+  \vspace{0.3em}
+  \structure{Wireless-specific adaptive depth}
+  \begin{itemize}
+    \item \textbf{Yang et al., IEEE JSAC 2022}: CD-IDetNet (confidence exit), PD-IDetNet (RL skip layers) on \textbf{DetNet} --- $-$17\% / $-$31\% compute; symbol-level MIMO, not slot 5G NRX.
+    \item \textbf{Chen et al., IEEE JSAC 2021}: adaptive-depth unrolled PGD (ACT-style halting) --- sparse recovery / CE, not CGNN NRX.
+    \item \textbf{Helsinki MSc 2022} (Nokia): separate network predicts \#iterations for iterative DeepRx --- closest to per-input depth for slot CNN; no LMMSE level 0.
+  \end{itemize}
+  \gloss{Early exit: stop inference when confidence sufficient; saves compute per input.}
+\end{frame}
+
+\begin{frame}{Switching neural vs classical}
+  \scriptsize
+  \begin{itemize}
+    \item \textbf{Obeed \& Jian, PIMRC 2025} (2509.18574): CNN on \textbf{pilots only} chooses ResNet NRX vs LS/LMMSE per block --- binary, not depth ladder.
+    \item \textbf{Elnashar, 2026} (2605.26157): \textbf{parallel} DeepRx + MMSE; per-slot detect-and-rollback (bit disagreement / confidence vote); $<$5\% extra latency, no compute savings.
+    \item \textbf{Elnashar \& AlHaj, IEEE OJCOMS 2026}: bounded correction around classical LLRs --- exact fallback when bound $=0$.
+    \item \textbf{MEAN MoE} (van Bolderik et al., ACM TECS 2026): gate picks SNR-specialized expert --- $-$37\% power, not fallback.
+    \item \textbf{AMSHR} (Sudha et al., ICCES 2026): Markov channel state switches NRX vs LS.
+    \item \textbf{ARCHES} (MobiHoc 2026, arXiv:2604.23397): per-slot switch AI vs MMSE \textbf{channel estimator} on GPU RAN stack (+5--7\% TP).
+  \end{itemize}
+  \gloss{AUROC: area under ROC for OOD detector quality.}
+\end{frame}
+
+\begin{frame}{OOD detection \& 3GPP LCM}
+  \scriptsize
+  \begin{columns}[T]
+    \column{0.52\textwidth}
+    \structure{Nokia OOD in NRX activations (2505.15570)}
+    \begin{itemize}
+      \item Mahalanobis on channel-mean features; early layers best.
+      \item High \textbf{delay spread}: AUROC $>$0.99 (easy).
+      \item High \textbf{Doppler}: AUROC $\approx$0.73--0.76 (hard) --- motivates LMMSE fallback.
+    \end{itemize}
+    \structure{LDPC-side signals}
+    \begin{itemize}
+      \item Hummert et al., ISWCS 2021: forecast decode success from LLRs / checks.
+      \item ML early termination for 5G LDPC (2025--26): syndrome / histogram DNN --- decoder only.
+    \end{itemize}
+    \column{0.48\textwidth}
+    \structure{3GPP TR 38.843 (Rel-18/19)}
+    \begin{itemize}
+      \item AI/ML \textbf{life-cycle}: monitoring, update, \textbf{fallback \& switching}.
+      \item Use cases: CSI feedback, beams --- not gNB NRX; slow control plane, not per-slot PHY.
+    \end{itemize}
+  \end{columns}
+  \gloss{OOD: channel/statistics unlike training data; LCM: life-cycle management for AI models in NR.}
+\end{frame}
+
+\begin{frame}{Gap matrix (closest prior work vs thesis)}
+  \tiny
+  \renewcommand{\arraystretch}{1.1}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{@{}lccccc@{}}
+    \toprule
+    \textbf{Work} & \textbf{Per slot?} & \textbf{Levels $0\ldots N$?} & \textbf{Parallel classical?} & \textbf{Compute saved?} & \textbf{5G slot NRX?}\\
+    \midrule
+    Wiesmayr multi-loss & no & manual $N_{it}$ & no & no & yes\\
+    Yang JSAC'22 early exit & yes & layers only & no & yes & no (DetNet)\\
+    Helsinki stopping net & yes & iter.\ CNN & no & partial & CNN slot\\
+    Obeed decider & yes & binary & no & implicit & partial\\
+    Elnashar rollback & yes & binary & \textbf{yes} & \textbf{no} & yes\\
+    \textbf{Thesis target} & yes & $0=$LMMSE, $1..N$ & \textbf{no (sequential)} & \textbf{yes} & \textbf{CGNN}\\
+    \bottomrule
+  \end{tabular}}
+  \vspace{0.4em}
+  {\scriptsize \textbf{Open:} single per-slot controller on multi-loss CGNN; oracle-min-$k$ study; Pareto TBLER vs mean/p99 iterations; OOD-triggered level 0 without running two full receivers.}
+\end{frame}

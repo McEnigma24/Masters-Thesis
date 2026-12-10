@@ -1,0 +1,48 @@
+\section{Simulation: Sionna vs OAI}
+
+\begin{frame}{Sionna 2.x (v2.2.1) --- what you can run}
+  \scriptsize
+  \textbf{PHY:} full PUSCH Tx/Rx, TDL/CDL/UMi/UMa, MIMO detectors, \textbf{HARQ-IR} via \texttt{harq\_mode} on LDPC5G decoder (your HARQ loop). Train NRX (PyTorch), export ONNX/TRT. RT channels for site-specific data.
+  \vspace{0.25em}
+  \textbf{SYS:} hex multi-cell, PF scheduler, \texttt{PHYAbstraction} + EESM, built-in \textbf{OLLA/ILLA}, AWGN BLER tables (receiver-agnostic); HARQ model = Bernoulli on TBLER (no soft combining).
+  \vspace{0.25em}
+  \textbf{Not in Sionna:} full MAC/RLC, real K1/K2 HARQ timing, PUCCH/UCI, COTS UE, wall-clock RT guarantees.
+  \gloss{IR: incremental redundancy HARQ combining LLRs across retransmissions.}
+\end{frame}
+
+\begin{frame}{Capability matrix}
+  \tiny
+  \renewcommand{\arraystretch}{1.05}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{@{}lcccc@{}}
+    \toprule
+    \textbf{Experiment} & \textbf{Sionna PHY} & \textbf{Sionna SYS} & \textbf{nr\_ulsim} & \textbf{SRK rfsim}\\
+    \midrule
+    NRX BLER vs SNR, variable depth & yes & partial$^\dagger$ & port needed & 24 PRB plugin\\
+    OOD (Doppler, delay spread) & yes & partial & TDL A/B/C & channelmod\\
+    HARQ IR + NRX LLRs & yes (custom loop) & no & yes (int16) & yes\\
+    OLLA / SALAD closed loop & slow PHY loop & yes / implement SALAD & no & plugins (DL bias)\\
+    Multi-cell throughput & partial & yes & no & no\\
+    Real-time / COTS UE & no & no & timing only & rfsim: no; OTA: yes\\
+    \bottomrule
+  \end{tabular}}
+  \vspace{0.2em}
+  {\tiny $^\dagger$Need NRX-specific BLER/SINR tables for faithful SYS.}
+\end{frame}
+
+\begin{frame}{Verdict: is OAI necessary?}
+  \small
+  \structure{Stay in Sionna for thesis core}
+  \begin{itemize}
+    \item Adaptive-depth CGNN + LMMSE fallback: train/eval on PHY (TBLER, iterations, OOD sweeps).
+    \item Oracle-depth study, controller design, Pareto curves, optional SALAD/depth-aware SYS.
+  \end{itemize}
+  \structure{Optional minimal OAI (SRK rfsim)}
+  \begin{itemize}
+    \item int16 LLR path, plugin latency per depth, fallback in TRT plugin --- \textbf{integration evidence}, not primary science.
+  \end{itemize}
+  \structure{Skip unless time}
+  \begin{itemize}
+    \item Full multi-UE scheduling + OTA with Quectel --- valuable but costly; not required for novel results.
+  \end{itemize}
+\end{frame}

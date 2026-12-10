@@ -1,0 +1,128 @@
+% Build: cd literature_overview && TEXINPUTS=../beamer-AGH-master: ./build.sh
+\documentclass[aspectratio=169]{beamer}
+\usepackage[english]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\pgfplotsset{
+  l1plot/.style={
+    width=\linewidth,
+    height=2.2cm,
+    tick label style={font=\tiny},
+    label style={font=\tiny},
+    grid=major,
+    font=\tiny,
+    scale only axis,
+  },
+  l1leginline/.style={
+    font=\tiny,
+    legend pos=north east,
+    legend style={draw=none, fill=white, fill opacity=0.85, cells={anchor=west}},
+  },
+}
+\newcommand{\lonecapt}[1]{\parbox{\linewidth}{\centering\tiny #1}}
+\usepackage[dvipsnames,svgnames,x11names,HTML]{xcolor}
+\definecolor{HTML2A1B81}{HTML}{2A1B81}
+\usepackage{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, calc, fit}
+\graphicspath{{../my_stuff/imgs/}}
+
+\mode<beamer>{
+  \hypersetup{pdfpagemode=FullScreen, colorlinks, linkcolor=, urlcolor=HTML2A1B81}
+  \usetheme{AGH}
+}
+
+\title[Literature: NRX \& LA]{Literature Overview}
+\subtitle{Neural Receivers and Link Adaptation for 5G NR Uplink}
+\author[W. Ma\'ckowiak]{Wojciech Ma\'ckowiak}
+\institute[AGH]{AGH University of Krakow}
+\date{}
+
+\tikzset{
+  block/.style={draw, rounded corners=2pt, minimum height=0.5cm, minimum width=0.85cm, align=center, font=\tiny, fill=white, inner sep=1.5pt},
+  nnblock/.style={block, fill=red!10, draw=red!70!black, thick},
+  flow/.style={-{Stealth}, thick},
+  diagcap/.style={font=\tiny, align=center},
+}
+
+\newcommand{\fitimg}[3]{\includegraphics[width=#1,height=#2,keepaspectratio]{#3}}
+\newcommand{\gloss}[1]{\vspace{0.2em}{\parbox{\linewidth}{\tiny \structure{Terms:} #1}}}
+\newcommand{\axurl}[1]{https://arxiv.org/abs/#1}
+\newcommand{\arxivlink}[1]{\href{\axurl{#1}}{arXiv:#1}}
+\newcommand{\doiqlink}[2]{\href{https://doi.org/#2}{#1}}
+% Fixed horizontal gap between side-by-side blocks (no visible rule)
+\newcommand{\LOneColGap}{%
+  \begin{minipage}[t]{3.25em}%
+    \centering\rule{0pt}{1pt}%
+  \end{minipage}%
+}
+\newcommand{\LOneClassicChain}{%
+  \resizebox{0.96\textwidth}{!}{%
+  \begin{tikzpicture}[
+    node distance=0.2cm and 0.72cm,
+    l1blk/.style={block, minimum height=0.58cm, minimum width=1.05cm, font=\scriptsize},
+    l1flow/.style={-{Stealth}, line width=0.55pt, shorten >=2pt, shorten <=2pt},
+  ]
+    \node[l1blk] (fft) {FFT};
+    \node[l1blk, right=of fft] (ls) {LS};
+    \node[l1blk, right=of ls] (int) {Int.};
+    \node[l1blk, right=of int, minimum width=1.2cm] (eq) {LMMSE};
+    \node[l1blk, right=of eq, minimum width=1.05cm] (dem) {Demap};
+    \node[l1blk, right=of dem] (ldpc) {LDPC};
+    \foreach \a/\b in {fft/ls, ls/int, int/eq, eq/dem, dem/ldpc}
+      \draw[l1flow] (\a.east) -- (\b.west);
+    \node[font=\tiny, anchor=north, align=center, text width=1.45cm] at (ls.south) {least\\squares};
+    \node[font=\tiny, anchor=north, align=center, text width=1.1cm] at (int.south) {interp.};
+  \end{tikzpicture}%
+  }%
+}
+
+% #1 title #2 paper URL #3 link label (or extra links) #4 tikz #5-8 blocks #9 gloss
+\newcommand{\PaperSlide}[9]{%
+  \begin{frame}{#1\hfill{\scriptsize\href{#2}{paper $\nearrow$}}}
+    \scriptsize
+    \begin{columns}[T]
+      \column{0.46\textwidth}
+      \centering
+      #4
+      \vspace{0.12em}\parbox{\linewidth}{\centering\tiny \href{#2}{#3}}
+      \column{0.54\textwidth}
+      \structure{What they did}\\#5\medskip
+      \structure{Key result}\\#6\medskip
+      \structure{Improved over}\\#7\medskip
+      \structure{Limitations}\\#8
+    \end{columns}
+    \gloss{#9}
+  \end{frame}
+}
+
+% Simple chain: input, nn blocks..., ldpc
+\newcommand{\NrxChain}[4]{%
+  \begin{tikzpicture}[node distance=0.2cm and 0.25cm, flow/.style={-{Stealth}, thick}]
+    \node[block] (in) {#1};
+    \node[nnblock, right=of in] (nn) {#2};
+    \node[block, right=of nn] (out) {LLR};
+    \node[block, right=of out] (ld) {LDPC};
+    \draw[flow] (in) -- (nn) -- (out) -- (ld);
+    \node[diagcap, below=0.12cm of nn] {#3};
+    \node[diagcap, below=0.12cm of ld, xshift=0.8cm] {#4};
+  \end{tikzpicture}%
+}
+
+\begin{document}
+\maketitle
+
+\input{sections/01_intro}
+\input{sections/02_nrx}
+\input{sections/03_adaptive}
+\input{sections/04_la}
+\input{sections/05_sim}
+\input{sections/06_ideas}
+\input{sections/07_glossary}
+\input{sections/08_references}
+
+\end{document}

@@ -628,7 +628,7 @@
     \end{itemize}
     \structure{SRK / OAI MAC}
     \begin{itemize}
-      \item Wtyczki: OAI-LA, OLLA, SALAD (Advanced OLLA).
+      \item Wtyczki: OAI-LA, OLLA, Advanced OLLA (sigmoid-fit ILLA); SALAD --- osobno (NVlabs/salad).
       \item Miejsce na \textbf{własny predyktor MCS} (NN).
     \end{itemize}
   \end{columns}
@@ -677,7 +677,7 @@
     \scriptsize
     \begin{itemize}
       \item DGX Spark + USRP + modem COTS (OTA/kabel).
-      \item NRX/demapper TensorRT, LDPC na GPU; SALAD, emulator CIR.
+      \item NRX/demapper TensorRT, LDPC na GPU; LA: OLLA/Advanced OLLA; emulator CIR.
     \end{itemize}
     \column{0.5\textwidth}
     \structure{U nas: non-RT}
@@ -782,20 +782,20 @@
   \end{itemize}
   \structure{Przełączanie odbiorników i adaptacyjna głębokość}
   \begin{itemize}
-    \item \emph{Hybrid Neural/Traditional OFDM Receiver with Learnable Decider}, arXiv:2509.18574, 2025.
-    \item M. Elnashar et al., \emph{A Detect-and-Rollback Framework for Safe Neural Receivers}, arXiv:2605.26157, 2026.
-    \item \emph{Bounded Neural Receiver with Exact Classical Fallback}, IEEE OJCOMS, 2026.
-    \item \emph{Out-of-Distribution Detection in Neural Network Receivers for 5G}, arXiv:2505.15570, 2025.
-    \item \emph{Adaptive Multi-Scale Hybrid Receiver Switching}, ICCES, 2026.
-    \item \emph{MEAN: Mixture-of-Experts Adaptive Neural Receiver}, ACM, 10.1145/3765519.
-    \item S. Zhang et al., \emph{Dynamic Neural Network for MIMO Detection}, IEEE JSAC, 2022 (CD/PD-IDetNet).
-    \item \emph{Algorithm Unrolling with Adaptive Depth for Sparse Recovery}, arXiv:2010.15376.
-    \item \emph{Diff-Rx: Differentiable Receiver with Early Termination}, arXiv:2609.25923.
-    \item \emph{SWAN-Rx: Early Stopping for Neural Receivers}, arXiv:2611.20058.
-    \item \emph{Machine Learning-based Early Termination for LDPC Decoding}, 2025.
-    \item \emph{Neural Network Decodability Forecasting for Wireless Receivers}, ISWCS, 2021.
-    \item \emph{Modular Hypernetworks for Adaptive Depth in Receivers}, arXiv:2408.11920.
-    \item 3GPP TR 38.843 (Rel-19): AI/ML life cycle, fallback i monitoring.
+    \item M. Obeed, M. Jian, \emph{Hybrid Neural/Traditional OFDM Receiver with Learnable Decider}, IEEE PIMRC 2025, arXiv:2509.18574.
+    \item A. Elnashar, \emph{When Does a Neural Receiver Help? Calibration-Drift Benchmarking and Detect-and-Rollback for 5G/6G NR}, arXiv:2605.26157, 2026.
+    \item A. Elnashar, M. AlHaj, \emph{A Bounded Neural Receiver With Exact Classical Fallback for 6G cmWave: Fair-Baseline Evaluation}, IEEE OJCOMS 2026.
+    \item Tuononen et al., \emph{Out-of-Distribution Detection via Channelwise Feature Aggregation in Neural Network-Based Receivers}, arXiv:2505.15570, 2025.
+    \item T. Sudha et al., \emph{Adaptive Markov-State-Aware Hybrid Neural Receiver for OFDM Systems with Dynamic Channel-Aware Switching}, IEEE ICCES 2026.
+    \item B. van Bolderik et al., \emph{MEAN: Mixture-of-Experts Neural Receiver -- Architecture and Performance Analysis}, ACM TECS 2026, 10.1145/3765519.
+    \item Y. Yang et al., \emph{Dynamic Neural Network for MIMO Detection}, IEEE JSAC 2022 (CD/PD-IDetNet).
+    \item W. Chen et al., \emph{Solving Sparse Linear Inverse Problems in Communication Systems: A Deep Learning Approach With Adaptive Depth}, IEEE JSAC 2021, arXiv:2010.15376.
+    \item Zhou et al., \emph{MIMO-OFDM AI Receiver Based on Incrementally Conditioned Diffusion with Soft Decision} (Diff-Rx), arXiv:2609.25923.
+    \item Kou, Shen, \emph{SWAN-Rx: Efficient and Bandwidth-Scalable Neural Reception for MIMO-OFDM}, arXiv:2611.20058.
+    \item Indoonundon, Fowdur, \emph{A hybrid of machine learning based early termination and optimal scaling factor scheme for 5G LDPC codes}, J. Inf. Telecommun. 2026.
+    \item M. Hummert et al., \emph{Neural Network-based Forecasting of Decodability for Early ARQ}, ISWCS 2021.
+    \item T. Raviv et al., \emph{Modular Hypernetworks for Scalable and Adaptive Deep MIMO Receivers}, IEEE OJSP 2025, arXiv:2408.11920.
+    \item 3GPP TR 38.843 (Rel-18/19): AI/ML life cycle, fallback i monitoring.
   \end{itemize}
   \structure{Link adaptation i abstrakcja PHY}
   \begin{itemize}

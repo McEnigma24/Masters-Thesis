@@ -1,0 +1,270 @@
+\section{Neural receivers}
+
+\PaperSlide{Ye et al.\ (IEEE WCL 2018)}
+{\axurl{1708.08514}}
+{arXiv:1708.08514 · IEEE WCL 2018}
+{\NrxChain{$Y$, pilots}{FC\\256-500-250-120-16}{WINNER II, QPSK}{bits out (no LDPC)}}
+{Implicit CE + detection in one FC net per 16-bit group; pilots + one data OFDM symbol.}
+{With 8 pilots, beats LS/MMSE where classical methods saturate; robust to no CP/clipping.}
+{First DL receiver for OFDM; replaces separate CE and demap.}
+{No LLRs, no 5G LDPC, single-frame channel.}
+{LLR: soft bit metric; LS: least-squares channel estimate on DMRS.}
+
+\PaperSlide{ComNet (IEEE Commun.\ Lett.\ 2018)}
+{\axurl{1810.09082}}
+{arXiv:1810.09082 · IEEE Commun.\ Lett.\ 2018}
+{\begin{tikzpicture}[node distance=0.22cm, flow/.style={-{Stealth}, thick}]
+  \node[block] (ls) {LS est.};
+  \node[nnblock, right=of ls] (ce) {Linear\\(LMMSE init)};
+  \node[block, right=of ce] (zf) {ZF eq.};
+  \node[nnblock, right=of zf] (det) {FC/BiLSTM};
+  \draw[flow] (ls) -- (ce) -- (zf) -- (det);
+\end{tikzpicture}}
+{Expert-guided subnets refine LS estimate and detection (FC or BiLSTM).}
+{$\approx$1\,dB over Ye et al.\ at $10^{-3}$ BER; $\frac18$ parameters, faster convergence.}
+{Model-driven design: faster training, interpretable blocks.}
+{Still bits only; $\approx$1\,dB from ideal; SNR mismatch hurts CE.}
+{LMMSE: linear minimum mean-square error equalizer.}
+
+\PaperSlide{DeepRx (IEEE TWC 2021)}
+{\axurl{2005.01494}}
+{arXiv:2005.01494 · IEEE TWC 2021}
+{\NrxChain{$Y$, pilots, LS}{11$\times$ dilated DW ResNet\\$\sim$1.2M params}{5G PUSCH, CDL}{LLR$\rightarrow$LDPC}}
+{Fully convolutional ResNet on whole slot; masks LLRs by MCS (QPSK--256-QAM).}
+{Coded BER matches LMMSE with perfect CSI; $\sim$2\,dB vs practical LMMSE; data-aided.}
+{First 5G-compliant CNN NRX with standard LDPC interface.}
+{SIMO focus; limited deployment analysis.}
+{RE: resource element; PRB: physical resource block (12 subcarriers).}
+
+\PaperSlide{DeepRx MIMO (IEEE ICC 2021)}
+{\axurl{2010.16283}}
+{arXiv:2010.16283 · IEEE ICC 2021}
+{\begin{tikzpicture}[node distance=0.2cm, flow/.style={-{Stealth}, thick}]
+  \node[block] (y) {$Y$, $\hat H$};
+  \node[nnblock, right=of y] (mul) {Learned\\mult.\ layer};
+  \node[nnblock, right=of mul] (rx) {DeepRx CNN};
+  \node[block, right=of rx] (l) {LLR};
+  \draw[flow] (y) -- (mul) -- (rx) -- (l);
+\end{tikzpicture}}
+{Extends DeepRx to spatial multiplexing via learned multiplicative expansion before CNN.}
+{Near perfect-knowledge LMMSE with 1 DMRS; $\sim$2\,dB gain on harsh TDL-E.}
+{Naive MIMO$\rightarrow$CNN fails; dedicated MIMO front-end required.}
+{Large model; uncoded error floor at high SNR.}
+{MIMO: multiple layers/streams on parallel antennas.}
+
+\PaperSlide{HybridDeepRx (IEEE PIMRC 2021)}
+{\axurl{2106.16079}}
+{arXiv:2106.16079 · IEEE PIMRC 2021}
+{\begin{tikzpicture}[node distance=0.18cm, flow/.style={-{Stealth}, thick}]
+  \node[nnblock] (pre) {Pre-FFT\\ResNet};
+  \node[block, right=of pre] (fft) {FFT};
+  \node[nnblock, right=of fft] (post) {Post-FFT\\DeepRx};
+  \node[block, right=of post] (l) {LLR};
+  \draw[flow] (pre) -- (fft) -- (post) -- (l);
+\end{tikzpicture}}
+{Time-domain CNN before FFT to handle PA nonlinearity; then frequency DeepRx + DMRS.}
+{At 3\,dB PA backoff, near AWGN bound; coverage gain in link budget example.}
+{Transmitter impairments beyond linear channel models.}
+{Mostly AWGN + PA; multipath preliminary.}
+{}
+
+\PaperSlide{End-to-End OFDM (IEEE TWC 2022)}
+{\axurl{2009.05261}}
+{arXiv:2009.05261 · IEEE TWC 2022}
+{\NrxChain{$Y$ (optional pilots)}{5$\times$ ResNet blocks}{TDL, mobility}{LLR$\rightarrow$LDPC}}
+{Light ResNet NRX; variants with superimposed pilots or \textbf{pilotless} learned constellation.}
+{Within $\approx$2\,dB of perfect CSI at all speeds (1P pattern); pilotless $\sim$7\% throughput gain.}
+{Pilot reduction / removal; basis of Sionna \textit{Neural Receiver} tutorial.}
+{NRX ignores channel code in training; pilotless needs standard changes.}
+{Doppler: frequency shift from UE mobility; TDL: tapped delay line channel.}
+
+\PaperSlide{Adaptive BiLSTM NRX (IEEE SPAWC 2022)}
+{\axurl{2203.13571}}
+{arXiv:2203.13571 · IEEE SPAWC 2022}
+{\NrxChain{$Y$, pilots, LS, $N_0$}{BiLSTM}{Online labels from LDPC}{LLR}}
+{BiLSTM produces LLRs; \textbf{online} fine-tune from labels recovered after LDPC decode.}
+{Gains OOS (high Doppler, interference edges); no extra pilots for adaptation.}
+{Continuous adaptation without full retraining from scratch.}
+{Stochastic channels only; wrong recovered labels need filtering.}
+{}
+
+\PaperSlide{Cammerer et al.\ CGNN (GC Wkshps 2023)}
+{\axurl{2312.02601}}
+{arXiv:2312.02601 · IEEE GC Wkshps 2023}
+{\begin{tikzpicture}[node distance=0.16cm, flow/.style={-{Stealth}, thick}, font=\tiny]
+  \node[block] (in) {$Y$, $\hat H_{LS}$, pos. enc.};
+  \node[nnblock, right=of in] (init) {CNN init};
+  \node[nnblock, right=of init] (it) {$N_{it}$: MLP msg\\+ CNN update};
+  \node[block, right=of it] (l) {LLR};
+  \draw[flow] (in) -- (init) -- (it) -- (l);
+\end{tikzpicture}}
+{5G NR \textbf{MU-MIMO} uplink: GNN messages between users + per-user CNN state; $\sim$730k weights.}
+{$<$1\,dB vs LMMSE+K-best; HIL with Rohde \& Schwarz; train 4 PRB, test 217 PRB.}
+{Variable \#users and bandwidth without retraining.}
+{Fixed modulation in weights; not real-time.}
+{GNN: graph neural network; K-best: MIMO detector approximating ML.}
+{Multi-loss: BCE on LLR after \textbf{each} iteration (enables variable depth at inference).}
+
+\PaperSlide{Wiesmayr et al.\ Real-Time NRX (ICMLCN 2025)}
+{\axurl{2409.02912}}
+{arXiv:2409.02912 · IEEE ICMLCN 2025}
+{\begin{tikzpicture}[node distance=0.15cm, flow/.style={-{Stealth}, thick}, font=\tiny]
+  \node[nnblock] (c) {CGNN};
+  \node[block, right=of c] (v) {Var-MCS\\mask / Var-IO};
+  \node[block, right=of v] (tr) {TensorRT FP16};
+  \draw[flow] (c) -- (v) -- (tr);
+\end{tikzpicture}}
+{CGNN + \textbf{multi-loss}; RT variant 2 iter.\ ($1.4\times10^5$ W) vs Large 8 iter.; Var-MCS.}
+{$<$1\,ms on A100: $\sim$350\,\textmu s/iter + 270\,\textmu s overhead; site FT via Sionna RT.}
+{Deployment-ready 5G NRX; depth is manual knob, not per-slot.}
+{Latency caps depth; catastrophic forgetting after site FT on UMi.}
+{TensorRT: NVIDIA inference runtime; ONNX: export format for TRT.}
+
+\PaperSlide{OTA site fine-tuning (SPAWC 2026 subm.)}
+{\axurl{2603.09644}}
+{arXiv:2603.09644 (SPAWC 2026, submitted)}
+{\NrxChain{Aerial OTA slots}{CGNN shallow/deep}{ETH + NVIDIA testbed}{LLR}}
+{Fine-tune pretrained CGNN on commercial-phone uplink (lab, office, drone).}
+{Fine-tuned \textbf{2-iter} beats 8-iter pretrained and gNB MMSE; BLER halves on dataset.}
+{Real-world gap closed with $10^5$ batches; labels from HARQ retransmissions.}
+{1 UE, 16-QAM; offline eval.}
+{HARQ: hybrid ARQ with retransmissions; TBLER: transport block error rate.}
+
+\PaperSlide{DeepSig site-specific (RitiRAN 2024)}
+{\axurl{2410.19565}}
+{arXiv:2410.19565 · RitiRAN 2024}
+{\NrxChain{Measured CIR}{OmniPHY-5G (undisclosed)}{Drive tests ATL}{BLER}}
+{Fine-tune proprietary PUSCH NRX on measured macro-cell CIRs (751\,MHz DL refs.).}
+{$\mathbf{1.85}$\,dB SNR gain at 10\% BLER @ MCS 27 vs MMSE.}
+{Site-specific optimization from real channels.}
+{Replayed CIRs, 1 RX; not live uplink stack.}
+{}
+
+\PaperSlide{TransRx / attention NRX (examples)}
+{\axurl{2408.01145}}
+{\arxivlink{2408.01145} · \arxivlink{2503.20500} · \arxivlink{2510.12941}}
+{\NrxChain{RE tokens}{$Y$}{MHSA / axial attn.}{LLR}}
+{Transformer-style detectors: global or \textbf{axial} attention on resource grid; DAT/RDNLA variants.}
+{SoftBank OTA: up to +60.5\% UL vs MMSE (2026, 1-layer TRT on GH200); axial: fewer FLOPs than full MHSA.}
+{Accuracy vs compute trade-off explored.}
+{Often far from real-time (ms per slot); many single-user setups.}
+{}
+
+\PaperSlide{EqDeepRx (Nokia, arXiv 2026)}
+{\axurl{2602.11834}}
+{arXiv:2602.11834 · submitted to IEEE}
+{\begin{tikzpicture}[node distance=0.14cm, flow/.style={-{Stealth}, thick}, font=\tiny]
+  \node[nnblock] (d) {DenoiseNN};
+  \node[block, right=of d] (eq) {LMMSE-IRC\\+ RZF};
+  \node[nnblock, right=of eq] (det) {DetectorNN};
+  \node[block, right=of det] (l) {LLR};
+  \draw[flow] (d) -- (eq) -- (det) -- (l);
+\end{tikzpicture}}
+{\textbf{Hybrid}: classical equalizers + small learned DenoiseNN and per-layer DetectorNN (116k params).}
+{$\ge$2\,dB @ 10\% TBLER vs baselines; 1 DMRS $\approx$ 2 DMRS at 30--35\,m/s.}
+{Scales with \#layers; beats heavier DeepRx MIMO.}
+{Per-modulation models; inter-stream interference not cancelled.}
+{}
+
+\PaperSlide{Neural augmentation (arXiv 2026)}
+{\axurl{2606.29345}}
+{arXiv:2606.29345 · ICC 2026 (part)}
+{\begin{tikzpicture}[node distance=0.2cm, flow/.style={-{Stealth}, thick}]
+  \node[block] (p) {Primary det.\\(LMMSE, DeepRx\ldots)};
+  \node[nnblock, right=of p] (e) {ESCNN\\LLR refine};
+  \node[block, right=of e] (l) {LDPC};
+  \draw[flow] (p) -- node[above, font=\tiny]{LLR} (e) -- (l);
+\end{tikzpicture}}
+{Post-process any receiver's LLRs with tiny equivariant CNN (few k params).}
+{Fixes CFO/ICI, IQ imbalance; 5--6\% latency overhead.}
+{Universal LLR reconstruction, modulation-agnostic training.}
+{Add-on, not full receiver replacement.}
+{}
+
+\PaperSlide{Unrolled detectors (background)}
+{\axurl{1805.07631}}
+{\arxivlink{1805.07631} (DetNet) · \arxivlink{1907.09439} (OAMP) · \arxivlink{2002.03214} (DeepSIC)}
+{\begin{tikzpicture}[node distance=0.18cm, flow/.style={-{Stealth}, thick}, font=\tiny]
+  \node[nnblock] (u) {Unrolled\\PGD / OAMP / SIC};
+  \node[block, right=of u] (out) {symbols / LLR};
+  \draw[flow] (u) -- (out);
+\end{tikzpicture}}
+{Model-driven deep unfolding for MIMO \textbf{detection} (often perfect CSI, symbol-level).}
+{DetNet; MMNet online adaptation; DeepSIC multi-user soft IC.}
+{Foundation for JSAC'22 \textbf{early exit} (not slot-level 5G NRX).}
+{Different problem scale than full OFDM slot + LDPC.}
+{Unrolling: iterate classical algorithm layers as trainable NN.}
+{}
+
+\PaperSlide{Uncertainty-aware NRX (IEEE TVT 2025)}
+{\axurl{2302.02436}}
+{arXiv:2302.02436 · IEEE TVT 2025}
+{\begin{tikzpicture}[node distance=0.2cm]
+  \node[nnblock] (m) {Modular Bayesian\\DeepSIC + dec.};
+  \node[block, right=of m] (c) {Calibrated\\LLR};
+  \draw[flow] (m) -- (c);
+\end{tikzpicture}}
+{Bayesian DL per module; improved calibration (ECE) and reliability.}
+{Better coded performance with scarce training data.}
+{Calibration relevant for confidence-based stopping.}
+{Not adaptive compute.}
+{OOD: out-of-distribution channel; ECE: expected calibration error.}
+
+\PaperSlide{Deployment: OTA + system AI-RAN}
+{\axurl{2408.04182}}
+{\arxivlink{2408.04182} (WCNC 2025) · \arxivlink{2610.05936} (AI-RAN)}
+{\NrxChain{Sionna train}{DeepRx / EqDeepRx}{OTA or 21-cell SYS}{LLR+LA}}
+{Nokia: DeepRx OTA (WCNC 2025) with randomized TDL/CDL mix. Kela: DeepRx+DeepLA+DeepTPC.}
+{+27\% mean UL throughput (Kela); sim$\rightarrow$OTA generalization recipe.}
+{Link-level gains translate to system level with learned LA.}
+{Commercial simulator / Nokia SLS; not open OAI stack.}
+{SE: spectral efficiency; DeepLA: learned MCS policy (extension slide).}
+
+\begin{frame}{neural\_rx repo \& SRK plugin}
+  \scriptsize
+  \begin{columns}[T]
+    \column{0.55\textwidth}
+    \structure{\href{https://github.com/NVlabs/neural_rx}{github.com/NVlabs/neural\_rx}}
+    \begin{itemize}
+      \item PyTorch + Sionna 2; configs \texttt{nrx\_rt} (2 iter), \texttt{nrx\_large} (8), \texttt{nrx\_oai} (SISO, 24 PRB).
+      \item Multi-loss training; ONNX export; TensorRT profiling (e.g.\ \texttt{nrx\_oai} $\sim$0.1\,ms on DGX Spark).
+      \item \textbf{Depth = compute knob} at inference (no retrain).
+    \end{itemize}
+    \structure{\href{https://nvlabs.github.io/sionna/rk/tutorials/neural_receiver/index.html}{Sionna Research Kit --- NRX tutorial}}
+    \begin{itemize}
+      \item TensorRT plugin in OAI \texttt{nr\_ulsch\_demodulation.c}; whole slot; int16 LLRs.
+      \item Limits: \textbf{1 UE}, 16-QAM (UL MCS $\le$10), 24 PRB tile.
+    \end{itemize}
+    \column{0.45\textwidth}
+    \fitimg{\linewidth}{0.42\textheight}{srk_system_overview.png}
+  \end{columns}
+  \gloss{FP16/int16: floating/integer LLR precision in deployment; OAI: OpenAirInterface 5G stack.}
+\end{frame}
+
+\begin{frame}{Other paradigms (not standard LLR NRX)}
+  \scriptsize
+  \begin{itemize}
+    \item \textbf{LWM / LWM-TF} (arXiv:2411.08872, 2610.21013): foundation models on channels / pre-FFT PUSCH grid --- pre-training, no LDPC-facing LLR yet.
+    \item \textbf{Universal reservoir receiver} (arXiv:2602.15458): online per-TTI training; BER focus, not 5G LDPC chain.
+    \item \textbf{Diff-Rx} (arXiv:2609.25923): diffusion-based CE inside iterative loop; optional early stop under latency budget.
+    \item \textbf{SWAN-Rx} (arXiv:2611.20058): windowed axial attention; static compute reduction vs NRX.
+  \end{itemize}
+  \gloss{BMDR: bit-metric decoding rate for LA with nonlinear receivers (see LA section).}
+\end{frame}
+
+\begin{frame}{NRX literature summary}
+  \tiny
+  \renewcommand{\arraystretch}{1.05}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{@{}llllll@{}}
+    \toprule
+    \textbf{Work} & \textbf{Architecture} & \textbf{MU-MIMO} & \textbf{Var-MCS} & \textbf{Latency} & \textbf{Validation}\\
+    \midrule
+    DeepRx & CNN ResNet & SIMO & mask & --- & 3GPP sim\\
+    Cammerer CGNN & CNN+GNN iter. & yes & no & --- & HIL\\
+    Wiesmayr RT & CGNN TRT & yes & yes & $<$1\,ms A100 & Sionna+OAI path\\
+    SoftBank TR & 1L attention & SIMO & --- & $\sim$338\,\textmu s & OTA\\
+    EqDeepRx & hybrid classical+NN & MIMO layers & per mod. & low GFLOPs & Sionna\\
+    \bottomrule
+  \end{tabular}}
+\end{frame}

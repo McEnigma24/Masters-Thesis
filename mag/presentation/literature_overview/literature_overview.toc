@@ -1,0 +1,7 @@
+\babel@toc {english}{}\relax 
+\beamer@sectionintoc {1}{Neural receivers}{6}{0}{1}
+\beamer@sectionintoc {2}{Adaptive compute \& switching}{27}{0}{2}
+\beamer@sectionintoc {3}{Link adaptation}{31}{0}{3}
+\beamer@sectionintoc {4}{Simulation: Sionna vs OAI}{38}{0}{4}
+\beamer@sectionintoc {5}{Thesis contribution}{41}{0}{5}
+\beamer@sectionintoc {6}{Glossary}{45}{0}{6}

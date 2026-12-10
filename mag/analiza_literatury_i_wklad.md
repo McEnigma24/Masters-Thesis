@@ -42,10 +42,10 @@ Dokument roboczy pod plan pracy magisterskiej (ML w PHY i adaptacji łącza 5G/6
 | Otwarte (Sec. V) | Brak realistycznych zbiorów; lekkie modele na UE; generalizacja; **zyski systemowe zamiast NMSE**; trudność wdrożenia explicit feedback w NR; AI/ML w Rel-18 |
 | LA / MCS | Praktycznie brak powiązania kompresji CSI z ILLA/OLLA i throughput w cellular NR |
 
-### 1.4 SALAD (SRK / literatura LA, arXiv:2510.05784)
+### 1.4 SALAD (literatura LA, arXiv:2510.05784)
 
-- **Self-Adaptive Link Adaptation** — zaawansowany OLLA (historia HARQ per UE, sigmoid-fit ILLA).
-- W SRK: wtyczka MAC obok OAI-LA i prostego OLLA.
+- **Self-Adaptive Link Adaptation** — modelowy estymator efektywnego SINR z ACK/NACK (BCE + krzywe BLER), probing i sterowanie celem BLER; **bez sieci neuronowej**.
+- Kod referencyjny: [NVlabs/salad](https://github.com/NVlabs/salad). W publicznym **SRK** są wtyczki OAI-LA, OLLA i Advanced OLLA (sigmoid-fit ILLA jak w SALAD), **nie** gotowy plugin SALAD.
 - **Nie obejmuje**: kompresji CSI, Neural RX, predykcji CSI z NN — to nadal osobny wątek pracy.
 
 ---
@@ -56,7 +56,7 @@ Dokument roboczy pod plan pracy magisterskiej (ML w PHY i adaptacji łącza 5G/6
 |-----------|------------|
 | **Neural Receiver PUSCH** | Plugin TensorRT FP16, gałąź `neural_rx` / kształty `srk`; **1 UE**, kafle **24 PRB**, MCS **≤10** (max 16-QAM); przetwarzanie **całego slotu** w `nr_ulsch_demodulation.c` |
 | **Neural demapper** | Osobny plugin TRT |
-| **Link adaptation** | OAI-LA, OLLA, Advanced OLLA (SALAD) — MAC plugin |
+| **Link adaptation** | OAI-LA, OLLA, Advanced OLLA (sigmoid-fit ILLA) — MAC plugin; SALAD do samodzielnego portu |
 | **Emulator kanału** | CUDA CIR na próbkach **IQ** (file / ZMQ z Sionna RT); **tylko SISO** |
 | **Tryb bez sprzętu** | `./scripts/start_system.sh **rfsim**` — x86 + RTX (dokumentacja: bez wymogu DGX Spark do tutoriali) |
 | **Brak w SRK** | Kompresja CSI, predykcja CSI, NRX na CPU/INT8, ONNX Runtime jako oficjalny plugin, MU-MIMO NRX w tutorialu |
@@ -191,7 +191,9 @@ Pełna lista (~50 pozycji) w slajdzie **Bibliografia** w `prezentacja.tex` (grup
 | arXiv:2505.15570 | OOD w NRX | Brak sterownika głębokości |
 | Wiesmayr arXiv:2409.02912 | Multi-loss, dowolne \(N_{it}\) | Głębokość ustawiana ręcznie, nie co slot |
 | IEEE JSAC 2022 DyNN | Early exit MIMO DetNet | Nie odbiornik całego slotu 5G NR |
-| arXiv:2010.15376 adaptive LISTA | Zmienna głębokość unrolling | Inny problem niż CGNN NRX |
+| arXiv:2010.15376 (Chen et al., JSAC 2021) | Adaptacyjna głębokość unrolled PGD | Inny problem niż CGNN NRX slot-level |
+| Helsinki MSc 2022 (iterative DeepRx) | Osobna sieć przewiduje liczbę iteracji CNN | Brak LMMSE poziom 0, brak CGNN |
+| ARCHES (MobiHoc 2026) | Przełączanie AI vs MMSE estymatora kanału co slot | Nie głębokość NRX ani early exit |
 | TR 38.843 Rel-19 | Fallback / monitoring AI | Brak algorytmu Pareto BLER–latencja |
 
 ### 9.2 Macierz luk (aktualna)
@@ -199,7 +201,7 @@ Pełna lista (~50 pozycji) w slajdzie **Bibliografia** w `prezentacja.tex` (grup
 | Moduł | Literatura | Wkład pracy |
 |-------|------------|-------------|
 | Sterownik pewności | Częściowo (rollback, decider) | Poziomy \(0\ldots N\), early exit + fallback w jednym sterowniku |
-| Koszt obliczeń | Wiesmayr (stałe \(N_{it}\)) | Pareto BLER vs iteracje / p99 na RTX 3060 |
+| Koszt obliczeń | Wiesmayr (stałe \(N_{it}\)) | Pareto BLER vs iteracje / p99 latencji |
 | OOD | 2505.15570 | Test poziomu 0 vs pełny NRX i vs rollback |
 | LA / HARQ | SALAD, BMDR, sekcja 8 | Rozszerzenie: wpływ zmiennego RX na OLLA |
 | Integracja | SRK stały NRX | OAI `nr-ulsim`, rfsim, TRT o zmiennej głębokości |

@@ -58,6 +58,15 @@ def synth_fft_grid() -> None:
     write_csv(OUT / "fft_grid.csv", ["k", "s", "mag"], rows)
 
 
+def synth_fft_freq() -> None:
+    """|Y[k]| after FFT of one OFDM symbol (illustrative, same tone model as time plot)."""
+    rows = []
+    for k in range(N_FFT):
+        y = 0.35 * complex(math.cos(0.4 + 2 * math.pi * k / N_FFT), math.sin(0.4 + 2 * math.pi * k / N_FFT))
+        rows.append([k, f"{abs(y):.6f}"])
+    write_csv(OUT / "fft_freq.csv", ["k", "mag"], rows)
+
+
 def channel_response() -> list[float]:
     h = []
     for k in range(N_FFT):
@@ -161,6 +170,7 @@ def synth_ldpc() -> None:
 
 def main() -> None:
     synth_fft_time()
+    synth_fft_freq()
     synth_fft_grid()
     synth_ls()
     synth_interp()
